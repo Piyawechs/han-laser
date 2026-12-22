@@ -71,7 +71,7 @@ class Product:
         if not (0 <= self.seq_start <= self.seq_max):
             raise ValueError(f"{p}: ต้องเป็น 0 <= seq_start <= seq_max")
         if "{seq" not in self.serial_format:
-            raise ValueError(f"{p}: serial_format ต้องมี {{seq}} เช่น {{seq:04d}}")
+            raise ValueError(f"{p}: serial_format ต้องมี {{seq}} เช่น {{seq:05d}}")
         try:
             self.format_serial(datetime(2026, 1, 1), self.seq_start)
         except (KeyError, ValueError, IndexError) as e:
@@ -80,7 +80,10 @@ class Product:
             raise ValueError(f"{p}: ต้องระบุ template และ serial_txt")
 
     def format_serial(self, now: datetime, seq: int) -> str:
-        return self.serial_format.format(prefix=self.prefix, date=now, seq=seq)
+        year, week, _ = now.isocalendar()
+        return self.serial_format.format(
+            prefix=self.prefix, date=now, seq=seq, yy=f"{year % 100:02d}", ww=f"{week:02d}"
+        )
 
     def period_key(self, now: datetime) -> str:
         """รอบของเลขลำดับ เปลี่ยนรอบเมื่อไรเลขลำดับเริ่มที่ seq_start ใหม่"""
@@ -444,7 +447,7 @@ def normalize_code(raw: str) -> str:
 
 def default_serial_regex(app: AppConfig) -> str:
     """regex เริ่มต้นของโหมดกล้อง: ขึ้นต้นด้วย prefix ของ product ใด product หนึ่ง"""
-    prefixes = sorted({p.prefix.upper() for p in app.products.values() if p.prefix}, key=len, reverse=True)
+    prefixes = sorted({p.prefix.upper() for p in app.products.values() if p.prefix}, key=lambda x: (-len(x), x))
     return "^(?:" + "|".join(re.escape(x) for x in prefixes) + ")" if prefixes else ""
 
 

@@ -199,7 +199,19 @@ class ConfigTest(Base):
         shutil.copy(ROOT / "config.example.json", self.dir / "ex.json")
         app = hl.AppConfig.load(self.dir / "ex.json")
         self.assertEqual(set(app.products), {"ceramic_box", "lid"})
-        self.assertEqual(hl.preview(app, "ceramic_box", 1, now=self.day1), ["CB26110001"])
+        self.assertEqual(hl.preview(app, "ceramic_box", 1, now=self.day1), ["3853830D3264600001"])
+
+    def test_ceramic_box_iso_weeks_and_continuous_part_id(self):
+        shutil.copy(ROOT / "config.example.json", self.dir / "ex.json")
+        app = hl.AppConfig.load(self.dir / "ex.json")
+        for day, expected in [
+            (datetime(2026, 12, 31), "3853830D3265300001"),
+            (datetime(2027, 1, 1), "3853830D3265300002"),
+            (datetime(2027, 1, 4), "3853830D3270100003"),
+        ]:
+            serial, = hl.generate(app, "ceramic_box", 1, "WO1", now=day).serials
+            self.assertEqual(len(serial), 18)
+            self.assertEqual(serial, expected)
 
 
 class CameraConfigTest(Base):

@@ -102,7 +102,11 @@ class SettingsTab(QWidget):
         self.name = QLineEdit()
         self.prefix = QLineEdit()
         self.fmt = QLineEdit()
-        self.fmt.setToolTip("{prefix} {date:%y%m} {seq:04d}  (date ใช้รูปแบบ strftime)")
+        self.fmt.setToolTip(
+            "Ceramic Box: {prefix}{yy}{ww}{seq:05d}\n"
+            "{yy} ปี ISO และ {ww} สัปดาห์ ISO อย่างละ 2 หลัก (วันที่แบบอื่นใช้ {date:%y%m})\n"
+            "สร้าง product แยกต่อ P/N และตั้ง never เพื่อนับ Part ID ต่อเนื่อง 00001–99999"
+        )
         self.reset = QComboBox()
         self.reset.addItems(list(hl.PERIOD_FORMATS))
         self.seq_start = QSpinBox()

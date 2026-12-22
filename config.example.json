@@ -35,11 +35,11 @@
   "products": {
     "ceramic_box": {
       "name": "Ceramic Box",
-      "prefix": "CB",
-      "serial_format": "{prefix}{date:%y%m}{seq:04d}",
-      "seq_reset": "monthly",
+      "prefix": "3853830D3",
+      "serial_format": "{prefix}{yy}{ww}{seq:05d}",
+      "seq_reset": "never",
       "seq_start": 1,
-      "seq_max": 9999,
+      "seq_max": 99999,
       "template": "C:/Users/Administrator/Desktop/Back up/test2.hs",
       "serial_txt": "serial/serial_ceramic_box.txt",
       "marking_exe": "",
