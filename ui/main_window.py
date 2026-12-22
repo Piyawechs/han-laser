@@ -122,7 +122,7 @@ class GenerateTab(QWidget):
         app, prod = self.win.app, self.current()
         self.image.set_image(app.abspath(prod.image) if prod.image else None)
         reset = {"daily": "เริ่มใหม่ทุกวัน", "monthly": "เริ่มใหม่ทุกเดือน", "never": "นับต่อเนื่อง"}[prod.seq_reset]
-        self.format_lbl.setText(f"{prod.serial_format}  ·  prefix {prod.prefix}  ·  {reset}")
+        self.format_lbl.setText(f"{prod.serial_format}  ·  P/N {prod.part_code}  ·  {reset}")
         self.count.setMaximum(max(1, prod.seq_max - prod.seq_start + 1))
         if app.last_product != prod.id:
             app.last_product = prod.id

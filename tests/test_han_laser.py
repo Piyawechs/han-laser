@@ -14,8 +14,10 @@ from store import Store  # noqa: E402
 
 
 def product(pid, prefix, **kw):
-    d = {"name": pid.title(), "prefix": prefix, "template": f"{pid}.hs",
-         "serial_txt": f"out/serial_{pid}.txt", "seq_max": 20}
+    # รูปแบบทดสอบแบบสั้น (ใช้แค่ {aaa}); รูปแบบจริง AAAFFFPPP+ปีสัปดาห์ ทดสอบแยกด้านล่าง
+    d = {"name": pid.title(), "assembler_code": prefix, "fabrication_code": "X", "part_code": "X",
+         "serial_format": "{aaa}{date:%y%m}{seq:04d}", "seq_reset": "monthly",
+         "template": f"{pid}.hs", "serial_txt": f"out/serial_{pid}.txt", "seq_max": 20}
     d.update(kw)
     return d
 
@@ -72,12 +74,12 @@ class GenerateTest(Base):
 
     def test_daily_reset(self):
         p = self.app.products["ceramic_box"]
-        p.seq_reset, p.serial_format = "daily", "{prefix}{date:%y%m%d}{seq:04d}"
+        p.seq_reset, p.serial_format = "daily", "{aaa}{date:%y%m%d}{seq:04d}"
         self.gen(2)
         self.assertEqual(self.gen(1, now=datetime(2026, 11, 11, 8)).serials, ["CB2611110001"])
 
     def test_mismatched_reset_caught_as_duplicate(self):
-        self.app.products["ceramic_box"].serial_format = "{prefix}{seq:04d}"
+        self.app.products["ceramic_box"].serial_format = "{aaa}{seq:04d}"
         self.gen(2)
         with self.assertRaises(ValueError):
             self.gen(1, now=datetime(2026, 12, 1, 8))
@@ -166,7 +168,7 @@ class ConfigTest(Base):
 
     def test_needs_seq_in_format(self):
         with self.assertRaises(ValueError):
-            self.write_cfg({"products": {"x": product("x", "X", serial_format="{prefix}")}})
+            self.write_cfg({"products": {"x": product("x", "X", serial_format="{aaa}")}})
 
     def test_bad_format(self):
         with self.assertRaises(ValueError):
@@ -186,13 +188,13 @@ class ConfigTest(Base):
             self.write_cfg({"txt_encoding": "nope", "products": {"a": product("a", "A")}})
 
     def test_save_roundtrip_keeps_relative_paths(self):
-        self.app.products["lid"].prefix = "LID"
+        self.app.products["lid"].part_code = "LID"
         self.app.save()
         raw = json.loads((self.dir / "config.json").read_text(encoding="utf-8"))
         self.assertEqual(raw["products"]["lid"]["serial_txt"], "out/serial_lid.txt")
         self.assertNotIn("id", raw["products"]["lid"])
         again = hl.AppConfig.load(self.dir / "config.json")
-        self.assertEqual(again.products["lid"].prefix, "LID")
+        self.assertEqual(again.products["lid"].part_code, "LID")
         self.assertEqual(again.to_dict(), self.app.to_dict())
 
     def test_example_config_is_valid(self):
@@ -200,6 +202,38 @@ class ConfigTest(Base):
         app = hl.AppConfig.load(self.dir / "ex.json")
         self.assertEqual(set(app.products), {"ceramic_box", "lid"})
         self.assertEqual(hl.preview(app, "ceramic_box", 1, now=self.day1), ["3853830D3264600001"])
+
+    def test_code_fields_validated_and_default_regex(self):
+        shutil.copy(ROOT / "config.example.json", self.dir / "ex.json")
+        app = hl.AppConfig.load(self.dir / "ex.json")
+        self.assertEqual(hl.default_serial_regex(app), "^(?:3853830D3|385383LID)")
+        for field in ("assembler_code", "fabrication_code", "part_code"):
+            for bad in ("", "a b", "ก"):
+                p = app.products["ceramic_box"]
+                old = getattr(p, field)
+                setattr(p, field, bad)
+                with self.assertRaises(ValueError):
+                    p.validate()
+                setattr(p, field, old)
+
+    def test_changing_part_code_restarts_part_id(self):
+        shutil.copy(ROOT / "config.example.json", self.dir / "ex.json")
+        app = hl.AppConfig.load(self.dir / "ex.json")
+        p = app.products["ceramic_box"]
+        gen = lambda n: hl.generate(app, "ceramic_box", n, "WO1", now=self.day1).serials  # noqa: E731
+        self.assertEqual(gen(2)[-1], "3853830D3264600002")
+        p.part_code = "0D4"
+        self.assertEqual(gen(1), ["3853830D4264600001"])      # P/N ใหม่ เริ่ม 00001
+        p.part_code = "0D3"
+        self.assertEqual(gen(1), ["3853830D3264600003"])      # กลับมา P/N เดิม นับต่อ
+        p.part_code = "0D"
+        with self.assertRaises(ValueError):
+            p.validate()                                      # ต้องยาว 3 ตัว
+
+    def test_old_prefix_config_rejected_clearly(self):
+        with self.assertRaises(ValueError) as cm:
+            self.write_cfg({"products": {"x": {**product("x", "X"), "prefix": "X"}}})
+        self.assertIn("prefix", str(cm.exception))
 
     def test_ceramic_box_iso_weeks_and_continuous_part_id(self):
         shutil.copy(ROOT / "config.example.json", self.dir / "ex.json")
@@ -238,16 +272,17 @@ class CameraConfigTest(Base):
             app.validate()
 
     def test_default_regex_from_prefixes(self):
-        self.assertEqual(hl.default_serial_regex(self.app), "^(?:CB|LD)")
+        self.assertEqual(hl.default_serial_regex(self.app), "^(?:CBXX|LDXX)")
 
     def test_pick_serial(self):
+        self.app.camera.serial_regex = "^(?:CB|LD)"
         pat = hl.serial_pattern(self.app)
         codes = ["384008262264500007", "CBYYMM0034"]          # ชิ้นงานจริงมี 2 code
         self.assertEqual(hl.pick_serial(pat, codes), "CBYYMM0034")
         self.assertEqual(hl.pick_serial(pat, ["cb2611 0001\r\n"]), "CB26110001")
         self.assertIsNone(hl.pick_serial(pat, ["384008262264500007"]))
         self.assertIsNone(hl.pick_serial(pat, []))
-        self.app.camera.serial_regex = r"^\d{18}$"             # ตั้งเองชนะ prefix
+        self.app.camera.serial_regex = r"^\d{18}$"             # ตั้งเองชนะค่าอัตโนมัติ
         self.assertEqual(hl.pick_serial(hl.serial_pattern(self.app), codes), "384008262264500007")
 
 

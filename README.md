@@ -26,7 +26,7 @@ python -m venv .venv
 | **Verify** (หน้าแรก) | เลือก EN, Shift, Workorder, iQR code → สแกน code ของชิ้นที่มาร์กแล้ว (เครื่องสแกน USB หรือกล้อง Dino-Lite) → ขึ้น **PASS** (เขียว) หรือ **FAIL** (แดง) และบันทึกทุกครั้ง |
 | **Generate** | เลือก product → ดูรูปตำแหน่งมาร์กและ serial ตัวถัดไป → กรอก Lot และจำนวน → **Generate serial** (มีหน้ายืนยันก่อน) → **เปิด template** |
 | **History** | ดูชุดที่สร้างไปแล้ว กรองตาม product หรือ lot ได้ ดับเบิลคลิกแถวเพื่อดูหรือ copy serial ทั้งชุด |
-| **Settings** (Engineer mode) | แก้ชื่อ, prefix, รูปแบบ, path ของ template / .txt / รูป และเพิ่มหรือลบ product แล้วกด **บันทึก** |
+| **Settings** (Engineer mode) | แก้ชื่อ, รหัส AAA/FFF/PPP, รูปแบบ, path ของ template / .txt / รูป และเพิ่มหรือลบ product แล้วกด **บันทึก** |
 
 ### Verify (ตรวจหลังมาร์ก)
 - เครื่องสแกน USB ทำงานเหมือนคีย์บอร์ด สแกนแล้วกด Enter ให้เอง โปรแกรมจะตรวจทันทีและล้างช่องรอสแกนตัวถัดไป
@@ -55,7 +55,7 @@ python -m venv .venv
   - โปรแกรมจำกล้องตาม **USB port** (DevicePath ของ Windows) ไม่ใช่ลำดับ index จึงยังได้ตัวเดิมแม้ลำดับเปลี่ยน แต่**ถ้าย้ายสายไป port อื่นต้องเลือกใหม่**
   - ถ้าไม่เจอกล้องที่เลือกไว้ (ถอดออก/ย้าย port) จะขึ้นข้อความแดงในหน้า Verify และ**ไม่เปิดกล้องตัวอื่นแทน** ใน dropdown จะขึ้นเป็น "(ไม่ได้เสียบ) ..."
   - กด **รีเฟรช** หลังเสียบหรือถอดกล้อง
-- **Serial regex**: ว่างไว้ = ขึ้นต้นด้วย prefix ของ product (เช่น `^(?:3853830D3|LD)`) ไม่สนตัวพิมพ์เล็ก/ใหญ่
+- **Serial regex**: ว่างไว้ = ขึ้นต้นด้วย AAA+FFF+PPP ของ product (เช่น `^(?:3853830D3|385383LID)`) ไม่สนตัวพิมพ์เล็ก/ใหญ่
 
 ติดตั้ง package ของกล้อง (อยู่ใน `requirements.txt` แล้ว ถ้าติดตั้งก่อนหน้านี้ให้รันอีกครั้ง):
 `.venv\Scripts\pip install -r requirements.txt`
@@ -110,18 +110,21 @@ python -m venv .venv
 3. กด OK แล้ว Save template (.hs)
 
 ## รูปแบบ serial
+> config.json รุ่นเก่าที่ใช้ช่อง `prefix` โหลดไม่ได้อีกแล้ว ให้แก้ **เฉพาะส่วน `products`**: ลบ `prefix` แล้วเพิ่ม `assembler_code` / `fabrication_code` / `part_code` กับ `serial_format` ใหม่ หรือวางบล็อก product จาก `config.example.json` ห้ามลบทั้งไฟล์ เพราะมีรายการ EN/Workorder/FITS และรหัสผ่าน Engineer อยู่ด้วย
+> เปลี่ยน PPP (P/N) ใน Settings แล้วเลขลำดับเริ่ม `00001` ใหม่เอง และกลับมาใช้ P/N เดิมจะนับต่อ ทุกรหัสต้องยาว 3 ตัว
+
 ช่องรูปแบบใช้ Python format และมีตัวแปรให้ใช้ดังนี้:
-- `{prefix}`
+- `{aaa}` `{fff}` `{ppp}` รหัสผู้ประกอบ (AAA), รหัสผู้ผลิต (FFF) และรหัส P/N (PPP) ของ product ตั้งแยกกันเป็น 3 ช่องใน Settings (ตัวอักษร/ตัวเลขเท่านั้น)
 - `{date:%y%m}` (วันที่ตามรูปแบบ strftime)
 - `{yy}` ปี ISO สองหลักท้าย และ `{ww}` สัปดาห์ ISO สองหลัก ณ วันที่สร้าง serial
 - `{seq:04d}` (เลขลำดับ ต้องมีเสมอ)
 
 | Product | รูปแบบ | ตัวอย่าง | เริ่มเลขใหม่ |
 |---|---|---|---|
-| Ceramic Box | `{prefix}{yy}{ww}{seq:05d}` | `3853830D3265300001` | เมื่อเริ่ม P/N ใหม่ |
-| Lid (ค่าสมมติ รอยืนยัน) | `LD` + `{date:%y%m}{seq:04d}` | `LD26110001` | ทุกเดือน |
+| Ceramic Box | `{aaa}{fff}{ppp}{yy}{ww}{seq:05d}` | `3853830D3265300001` | เมื่อเริ่ม P/N ใหม่ |
+| Lid (ค่าสมมติ รอยืนยัน) | `{aaa}{fff}{ppp}{yy}{ww}{seq:05d}` (PPP = `LID` สมมติ) | `385383LID265300001` | เมื่อเริ่ม P/N ใหม่ |
 
-Ceramic Box ใช้ serial 18 ตัวอักษร `AAAFFFPPPYYWWNNNNN` โดย `prefix` ประกอบด้วยรหัสผู้ประกอบ `385` รหัสผู้ผลิต `383` และรหัส P/N เช่น `0D3`
+Ceramic Box ใช้ serial 18 ตัวอักษร `AAAFFFPPPYYWWNNNNN` โดย AAA = `385` (Assembler Supplier Code), FFF = `383` (Fabrication Supplier Code) และ PPP = `0D3` (Part Number Code) แยกเป็น 3 ช่องในหน้า Settings
 วันที่ 31 ธ.ค. 2026 และ 1 ม.ค. 2027 อยู่ในสัปดาห์ ISO เดียวกัน จึงใช้ `2653` ทั้งคู่ ให้ตั้ง 2D DataMatrix ให้เข้ารหัส serial เดียวกับข้อความที่มาร์ก
 
 **สร้าง product แยกหนึ่งรายการต่อ P/N** โดยใช้ ID ใหม่และตั้ง `seq_reset` เป็น `never` แต่ละ P/N มี Part ID ของตัวเอง ตั้งแต่ `00001` ถึง `99999` นับต่อเนื่องข้ามสัปดาห์ เดือน และปี เมื่อกลับมาใช้ P/N เดิมให้เลือก product เดิมเพื่อนับต่อ

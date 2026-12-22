@@ -51,11 +51,13 @@ class Product:
     name: str
     template: str                     # ไฟล์ .hs (HS.Document)
     serial_txt: str
-    prefix: str = ""
-    serial_format: str = "{prefix}{date:%y%m}{seq:04d}"
-    seq_reset: str = "monthly"        # "daily" | "monthly" | "never"
+    assembler_code: str = ""          # AAA
+    fabrication_code: str = ""        # FFF
+    part_code: str = ""               # PPP (P/N)
+    serial_format: str = "{aaa}{fff}{ppp}{yy}{ww}{seq:05d}"
+    seq_reset: str = "never"          # "daily" | "monthly" | "never"
     seq_start: int = 1
-    seq_max: int = 9999
+    seq_max: int = 99999
     marking_exe: str = ""             # ว่าง = เปิด .hs ด้วยโปรแกรมที่ Windows ผูกไว้
     launch_args: list = field(default_factory=lambda: ["{template}"])
     image: str = ""                   # รูปตัวอย่างตำแหน่งที่มาร์ก
@@ -70,6 +72,15 @@ class Product:
             raise ValueError(f"{p}: seq_reset ต้องเป็นหนึ่งใน {list(PERIOD_FORMATS)}")
         if not (0 <= self.seq_start <= self.seq_max):
             raise ValueError(f"{p}: ต้องเป็น 0 <= seq_start <= seq_max")
+        for label, code in (("assembler_code", self.assembler_code),
+                            ("fabrication_code", self.fabrication_code), ("part_code", self.part_code)):
+            if not re.fullmatch(r"[A-Za-z0-9]+", code):
+                raise ValueError(f"{p}: {label} ต้องเป็นตัวอักษร/ตัวเลขอย่างน้อย 1 ตัว")
+        if all(f in self.serial_format for f in ("{aaa}", "{fff}", "{ppp}")):
+            for label, code in (("assembler_code", self.assembler_code),
+                                ("fabrication_code", self.fabrication_code), ("part_code", self.part_code)):
+                if len(code) != 3:
+                    raise ValueError(f"{p}: {label} ต้องยาว 3 ตัว (AAA/FFF/PPP)")
         if "{seq" not in self.serial_format:
             raise ValueError(f"{p}: serial_format ต้องมี {{seq}} เช่น {{seq:05d}}")
         try:
@@ -82,12 +93,14 @@ class Product:
     def format_serial(self, now: datetime, seq: int) -> str:
         year, week, _ = now.isocalendar()
         return self.serial_format.format(
-            prefix=self.prefix, date=now, seq=seq, yy=f"{year % 100:02d}", ww=f"{week:02d}"
+            aaa=self.assembler_code, fff=self.fabrication_code, ppp=self.part_code,
+            date=now, seq=seq, yy=f"{year % 100:02d}", ww=f"{week:02d}",
         )
 
     def period_key(self, now: datetime) -> str:
         """รอบของเลขลำดับ เปลี่ยนรอบเมื่อไรเลขลำดับเริ่มที่ seq_start ใหม่"""
-        return now.strftime(PERIOD_FORMATS[self.seq_reset])
+        codes = f"{self.assembler_code}{self.fabrication_code}{self.part_code}".upper()
+        return f"{codes}|{now.strftime(PERIOD_FORMATS[self.seq_reset])}"  # เปลี่ยน P/N = เริ่ม 00001 ใหม่
 
 
 # ค่าที่ map เข้า parameter ของ FITS log ได้
@@ -146,7 +159,7 @@ class CameraSettings:
     index: str = "auto"        # "auto" = กล้องตัวแรกที่ชื่อมี Dino หรือเลข index (0, 1, ...)
     device: str = ""           # DevicePath ของกล้องที่เลือก (ผูกกับ USB port) มาก่อน index; ว่าง = ใช้ index
     device_name: str = ""      # ชื่อกล้องที่เลือก (ไว้แสดงผล)
-    serial_regex: str = ""     # code ไหนคือ serial; ว่าง = ขึ้นต้นด้วย prefix ของ product
+    serial_regex: str = ""     # code ไหนคือ serial; ว่าง = ขึ้นต้นด้วย AAA+FFF+PPP ของ product
     width: int = 1280
     height: int = 1024
 
@@ -446,8 +459,9 @@ def normalize_code(raw: str) -> str:
 
 
 def default_serial_regex(app: AppConfig) -> str:
-    """regex เริ่มต้นของโหมดกล้อง: ขึ้นต้นด้วย prefix ของ product ใด product หนึ่ง"""
-    prefixes = sorted({p.prefix.upper() for p in app.products.values() if p.prefix}, key=lambda x: (-len(x), x))
+    """regex เริ่มต้นของโหมดกล้อง: ขึ้นต้นด้วย AAA+FFF+PPP ของ product ใด product หนึ่ง"""
+    prefixes = sorted({(p.assembler_code + p.fabrication_code + p.part_code).upper()
+                       for p in app.products.values()}, key=lambda x: (-len(x), x))
     return "^(?:" + "|".join(re.escape(x) for x in prefixes) + ")" if prefixes else ""
 
 

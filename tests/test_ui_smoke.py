@@ -79,11 +79,11 @@ class UISmokeTest(unittest.TestCase):
         g.lot.setCurrentText("WO-TEST-001")
         g.count.setValue(5)
         self.assertTrue(g.gen_btn.isEnabled())
-        self.assertIn("LD", g.range_lbl.text())
+        self.assertIn("385383LID", g.range_lbl.text())
         g.gen_btn.click()
         lines = (self.dir / "out/serial_lid.txt").read_text().splitlines()
         self.assertEqual(len(lines), 5)
-        self.assertTrue(lines[0].startswith("LD") and lines[0].endswith("0001"))
+        self.assertTrue(lines[0].startswith("385383LID") and lines[0].endswith("00001"))
         self.assertTrue(g.next_lbl.text().endswith("0006"))
         h = self.win.hist_tab
         self.assertEqual(h.table.rowCount(), 1)
@@ -94,15 +94,15 @@ class UISmokeTest(unittest.TestCase):
     def test_settings_save_roundtrip(self):
         s = self.win.settings_tab
         s.list.setCurrentRow(list(self.win.app.products).index("lid"))
-        s.prefix.setText("LID")
+        s.ppp.setText("LID")
         self.assertIn("LID", s.example.text())
         s.save()
         raw = json.loads((self.dir / "config.json").read_text())
-        self.assertEqual(raw["products"]["lid"]["prefix"], "LID")
-        self.assertEqual(self.win.app.products["lid"].prefix, "LID")
+        self.assertEqual(raw["products"]["lid"]["part_code"], "LID")
+        self.assertEqual(self.win.app.products["lid"].part_code, "LID")
         g = self.win.gen_tab
         g.product.setCurrentIndex(g.product.findData("lid"))
-        self.assertTrue(g.next_lbl.text().startswith("LID"))
+        self.assertTrue(g.next_lbl.text().startswith("385383LID"))
 
     def test_settings_locked_by_default_and_unlock(self):
         import han_laser as hl

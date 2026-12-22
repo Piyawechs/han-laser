@@ -100,10 +100,13 @@ class SettingsTab(QWidget):
         base = lambda: self.win.config_path.resolve().parent  # noqa: E731
         self.id_lbl = QLabel()
         self.name = QLineEdit()
-        self.prefix = QLineEdit()
+        self.aaa = QLineEdit()
+        self.fff = QLineEdit()
+        self.ppp = QLineEdit()
         self.fmt = QLineEdit()
         self.fmt.setToolTip(
-            "Ceramic Box: {prefix}{yy}{ww}{seq:05d}\n"
+            "{aaa}{fff}{ppp}{yy}{ww}{seq:05d}\n"
+            "{aaa} {fff} {ppp} = รหัส 3 ช่องด้านบน\n"
             "{yy} ปี ISO และ {ww} สัปดาห์ ISO อย่างละ 2 หลัก (วันที่แบบอื่นใช้ {date:%y%m})\n"
             "สร้าง product แยกต่อ P/N และตั้ง never เพื่อนับ Part ID ต่อเนื่อง 00001–99999"
         )
@@ -126,7 +129,9 @@ class SettingsTab(QWidget):
         pform = QFormLayout()
         pform.addRow("ID", self.id_lbl)
         pform.addRow("ชื่อ", self.name)
-        pform.addRow("Prefix", self.prefix)
+        pform.addRow("Assembler Supplier Code (AAA)", self.aaa)
+        pform.addRow("Fabrication Supplier Code (FFF)", self.fff)
+        pform.addRow("Part Number Code (PPP)", self.ppp)
         pform.addRow("รูปแบบ serial", self.fmt)
         pform.addRow("เริ่มเลขใหม่", self.reset)
         pform.addRow("เลขเริ่มต้น", self.seq_start)
@@ -260,7 +265,7 @@ class SettingsTab(QWidget):
         remove.clicked.connect(self.remove_product)
         save.clicked.connect(self.save)
         revert.clicked.connect(self.reload)
-        for w in (self.prefix, self.fmt):
+        for w in (self.aaa, self.fff, self.ppp, self.fmt):
             w.textChanged.connect(self._update_example)
         for w in (self.seq_start,):
             w.valueChanged.connect(self._update_example)
@@ -289,14 +294,14 @@ class SettingsTab(QWidget):
         self.iqr_codes.setPlainText("\n".join(self.work.iqr_codes))
         self._fill_cameras(self.work.camera)
         self.cam_regex.setText(self.work.camera.serial_regex)
-        default = hl.default_serial_regex(self.work) or "(ไม่มี prefix: รับทุก code)"
+        default = hl.default_serial_regex(self.work) or "(ไม่มีรหัส: รับทุก code)"
         self.cam_regex.setPlaceholderText(f"ว่าง = {default}")
         self.cam_help.setText(
             "<b>อัตโนมัติ</b> = กล้องตัวแรกที่ชื่อมีคำว่า Dino (ไม่เลือกกล้องในตัวโน้ตบุ๊ก)<br>"
             "มี Dino หลายตัว: เลือกตัวที่ใช้ (กด <b>ดูภาพ</b> เพื่อดูว่าเป็นตัวไหน) โปรแกรมจำกล้องตาม USB port "
             "ถ้าย้ายสายไป port อื่นต้องเลือกใหม่ ถ้าไม่เจอกล้องที่เลือกไว้จะไม่เปิดตัวอื่นแทน<br>"
             "ชิ้นงานอาจมีหลาย code: เฉพาะ code ที่ตรง regex เท่านั้นที่ส่งไป verify "
-            f"(ไม่สนตัวพิมพ์เล็ก/ใหญ่) ว่างไว้ = ขึ้นต้นด้วย prefix ของ product: <b>{default}</b>")
+            f"(ไม่สนตัวพิมพ์เล็ก/ใหญ่) ว่างไว้ = ขึ้นต้นด้วย AAA+FFF+PPP ของ product: <b>{default}</b>")
         self._fill_list(self.work.last_product)
 
     # ------------------------------------------------------------ camera
@@ -414,7 +419,9 @@ class SettingsTab(QWidget):
     def _load_form(self, p: hl.Product) -> None:
         self.id_lbl.setText(p.id)
         self.name.setText(p.name)
-        self.prefix.setText(p.prefix)
+        self.aaa.setText(p.assembler_code)
+        self.fff.setText(p.fabrication_code)
+        self.ppp.setText(p.part_code)
         self.fmt.setText(p.serial_format)
         self.reset.setCurrentText(p.seq_reset)
         self.seq_start.setValue(p.seq_start)
@@ -432,7 +439,9 @@ class SettingsTab(QWidget):
             return
         p = self.work.products[self.cur_id]
         p.name = self.name.text().strip()
-        p.prefix = self.prefix.text().strip()
+        p.assembler_code = self.aaa.text().strip()
+        p.fabrication_code = self.fff.text().strip()
+        p.part_code = self.ppp.text().strip()
         p.serial_format = self.fmt.text().strip()
         p.seq_reset = self.reset.currentText()
         p.seq_start = self.seq_start.value()
@@ -458,7 +467,8 @@ class SettingsTab(QWidget):
                               " ตอนเปิดโปรแกรม (ไม่เก็บใน config) แก้ .env แล้วต้องเปิดโปรแกรมใหม่</span>")
 
     def _update_example(self) -> None:
-        p = hl.Product(id="x", name="x", template="x", serial_txt="x", prefix=self.prefix.text().strip(),
+        p = hl.Product(id="x", name="x", template="x", serial_txt="x", assembler_code=self.aaa.text().strip(),
+                       fabrication_code=self.fff.text().strip(), part_code=self.ppp.text().strip(),
                        serial_format=self.fmt.text().strip(), seq_reset=self.reset.currentText(),
                        seq_start=self.seq_start.value(), seq_max=max(self.seq_max.value(), self.seq_start.value()))
         try:
@@ -481,7 +491,7 @@ class SettingsTab(QWidget):
         if not hl.PRODUCT_ID_RE.match(pid) or pid in self.work.products:
             return error(self, f"ID '{pid}' ใช้ไม่ได้ หรือมีอยู่แล้ว")
         self.work.products[pid] = hl.Product(
-            id=pid, name=pid.replace("_", " ").title(), prefix=pid[:2].upper(),
+            id=pid, name=pid.replace("_", " ").title(), assembler_code="385", fabrication_code="383", part_code=pid[:3].upper(),
             template=f"{pid}.hs", serial_txt=f"serial_{pid}.txt")
         self._fill_list(pid)
 

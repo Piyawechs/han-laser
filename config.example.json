@@ -35,8 +35,10 @@
   "products": {
     "ceramic_box": {
       "name": "Ceramic Box",
-      "prefix": "3853830D3",
-      "serial_format": "{prefix}{yy}{ww}{seq:05d}",
+      "assembler_code": "385",
+      "fabrication_code": "383",
+      "part_code": "0D3",
+      "serial_format": "{aaa}{fff}{ppp}{yy}{ww}{seq:05d}",
       "seq_reset": "never",
       "seq_start": 1,
       "seq_max": 99999,
@@ -47,13 +49,15 @@
       "image": "images/ceramic_box.png"
     },
     "lid": {
-      "_comment": "รูปแบบ LD... เป็นค่าสมมติ รอยืนยัน",
+      "_comment": "รหัส part_code LID เป็นค่าสมมติ รอยืนยัน",
       "name": "Lid",
-      "prefix": "LD",
-      "serial_format": "{prefix}{date:%y%m}{seq:04d}",
-      "seq_reset": "monthly",
+      "assembler_code": "385",
+      "fabrication_code": "383",
+      "part_code": "LID",
+      "serial_format": "{aaa}{fff}{ppp}{yy}{ww}{seq:05d}",
+      "seq_reset": "never",
       "seq_start": 1,
-      "seq_max": 9999,
+      "seq_max": 99999,
       "template": "C:/Users/Administrator/Desktop/Back up/lid.hs",
       "serial_txt": "serial/serial_lid.txt",
       "marking_exe": "",
