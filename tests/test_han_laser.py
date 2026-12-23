@@ -493,9 +493,7 @@ class FitsCoreTest(Base):
         try:
             import fits_client
         except ImportError:
-            with self.assertRaises(hl.FitsSetupError):
-                hl.make_fits_client(self.app, False, environ=env)
-            return
+            from vendor import fits_client
         c = hl.make_fits_client(self.app, False, environ=env)
         self.assertEqual(c.config.url, "https://prod.example/svc")
         t = hl.make_fits_client(self.app, True, environ=env)

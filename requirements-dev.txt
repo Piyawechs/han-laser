@@ -1,0 +1,4 @@
+-r requirements.txt
+nuitka>=2.5
+ordered-set
+pytest>=8.0

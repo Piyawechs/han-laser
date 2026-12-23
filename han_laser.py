@@ -598,8 +598,7 @@ def make_fits_client(app: AppConfig, test: bool = False, environ=None):
     try:
         import fits_client
     except ImportError:
-        raise FitsSetupError("ยังไม่ได้ติดตั้ง fabrinet_fits_client ใน .venv "
-                             "(.venv\\Scripts\\pip install fabrinet_fits_client-*.whl)") from None
+        from vendor import fits_client
     env = os.environ if environ is None else environ
     values = {}
     for key, name in FITS_ENV.items():

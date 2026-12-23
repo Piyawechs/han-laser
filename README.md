@@ -78,7 +78,7 @@ python -m venv .venv
 ผลของ handshake และ log จะบันทึกลง DB คู่กับการสแกน (คอลัมน์ `fits_handshake`, `fits_log`, `fits_message`)
 
 **ติดตั้ง**
-- ติดตั้ง wheel ของ FITS client ใน `.venv`: `.venv\Scripts\pip install fabrinet_fits_client-*.whl`
+- โปรแกรมมี FITS client ใน `vendor/` หากติดตั้ง wheel ไว้ใน `.venv` โปรแกรมจะใช้รุ่นนั้นก่อน
 - คัดลอก `.env.example` เป็น `.env` ในโฟลเดอร์ han-laser แล้วกรอกค่าจริง (FITS_URL, FITS_PROJECT_ID, FITS_USER, FITS_PASSWORD, FITS_REVISION)
   - โปรแกรมอ่าน `.env` เองตอนเปิด (ทั้ง UI และ CLI) ค่าใน `.env` ชนะตัวแปรที่ตั้งไว้ใน Windows
   - ค่าที่ยังเป็น `<...>` นับว่ายังไม่ได้ตั้ง แก้ `.env` แล้วต้องเปิดโปรแกรมใหม่
@@ -86,7 +86,7 @@ python -m venv .venv
 - Settings → "Verify, FITS และทั่วไป" → ตั้งค่า **Model**, **Operation** และ **Parameters** (บรรทัดละ `ชื่อ parameter = ค่า` เรียงตามลำดับใน FITS)
   - ส่วน "การเชื่อมต่อ" แสดงว่าตั้ง FITS_* ครบหรือยัง แต่ไม่แสดงค่าจริง
 - ค่าคงที่ที่ใช้ได้ในช่อง Parameters: `NA` (ส่งข้อความ NA), `-` (ส่งเครื่องหมาย -), `blank` (ส่งค่าว่าง) เช่น `Failure code = NA`
-- สำหรับรายการจาก FITS ให้ใช้ wheel ที่รองรับ `query_table` แล้วกรอก **Model**, **Query operation**, **Part No. query** (`pn_query`) และ **Workorder query** (`wo_query`) ใน Settings จากนั้นกดบันทึก ระบบใช้ `FITS_REVISION` จาก `.env`
+- สำหรับรายการจาก FITS ให้ใช้ FITS client ที่รองรับ `query_table` แล้วกรอก **Model**, **Query operation**, **Part No. query** (`pn_query`) และ **Workorder query** (`wo_query`) ใน Settings จากนั้นกดบันทึก ระบบใช้ `FITS_REVISION` จาก `.env`
 - ค่า `wo_pn` ใน log มาจาก Part No. ของชุดที่สร้าง serial แม้ส่งซ้ำ
 - ก่อนเปิดโปรแกรมรุ่นนี้ ให้ลบคีย์ `workorders` และ `workorder_pn` จาก `config.json` เดิม ระบบเพิ่มคอลัมน์ Part No. ในฐานข้อมูลให้อัตโนมัติ ชุดเก่าที่ไม่มี Part No. จะตรวจไม่ผ่าน
 
@@ -170,3 +170,10 @@ python han_laser.py -p lid run -n 50 --lot LOT002 --part-no DEMO-2           # g
 ```
 python -m unittest discover -s tests -v       # เทสต์ UI จะถูกข้ามถ้าไม่มี PySide6
 ```
+
+## สร้างและติดตั้ง exe
+
+1. บนเครื่อง Windows ที่มี Python 3.12 ให้รัน `build.bat` เพื่อทดสอบและสร้างโปรแกรมใน `dist\HanLaser`
+2. คัดลอกทั้งโฟลเดอร์ไปยังตำแหน่งที่เขียนไฟล์ได้บนเครื่องใช้งาน หากดาวน์โหลด ZIP ให้คลิกขวา → Properties → เลือก Unblock (ถ้ามี) → Apply ก่อนแตกไฟล์
+3. คัดลอก `.env.example` เป็น `.env` ข้าง `HanLaser.exe` แล้วกรอกค่า FITS ของเครื่อง เมื่อเปิดครั้งแรก โปรแกรมจะสร้าง `config.json` จาก `config.example.json` โดยเก็บข้อมูลใน `data/` เลขลำดับใน `serial/` และรูปตำแหน่งมาร์กใน `images/` ข้าง exe
+4. เมื่ออัปเดต ให้ปิดโปรแกรม สำรองโฟลเดอร์เดิม แล้วนำ `config.json`, `.env`, `data/`, `serial/` และรูปที่ปรับเองใน `images/` ไปไว้ในโฟลเดอร์รุ่นใหม่ก่อนเปิดใช้งาน

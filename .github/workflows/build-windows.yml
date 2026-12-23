@@ -1,0 +1,116 @@
+name: Build Windows (Nuitka onedir)
+
+# One Windows build per commit:
+#   push to main / manual run  -> job "build"   (Windows, Nuitka) uploads artifact HanLaser-windows
+#   push of a v* tag           -> job "release" (Linux, no build) attaches that commit's artifact
+#                                 to the GitHub Release as HanLaser-windows.zip
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: startsWith(github.ref, 'refs/heads/')
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Cache Nuitka compile cache
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\Nuitka
+          key: nuitka-${{ runner.os }}-${{ hashFiles('requirements-dev.txt') }}
+
+      - name: Build with build.bat (tests + Nuitka standalone)
+        shell: cmd
+        run: build.bat
+
+      - name: Smoke test HanLaser.exe --diag
+        working-directory: dist/HanLaser
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "diag.txt"
+          $p = Start-Process .\HanLaser.exe -ArgumentList "--diag" -RedirectStandardOutput $out -Wait -PassThru
+          Get-Content $out
+          if ($p.ExitCode -ne 0 -or -not (Select-String -Path $out -Pattern '^diag ok$' -Quiet)) {
+            throw "diag failed (exit $($p.ExitCode))"
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HanLaser-windows
+          path: dist/HanLaser
+          include-hidden-files: true
+          retention-days: 30
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write   # create/upload the release
+      actions: read     # find and download the build artifact
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      SHA: ${{ github.sha }}
+    steps:
+      - name: Find the main build of this commit (wait if it is still running)
+        id: find
+        run: |
+          set -euo pipefail
+          deadline=$(( $(date +%s) + 40*60 ))
+          while :; do
+            runs=$(gh run list --repo "$REPO" --workflow build-windows.yml --commit "$SHA" \
+                     --json databaseId,status,conclusion,headBranch,event --limit 50 \
+                   | jq '[.[] | select(.headBranch | startswith("v") | not)]')
+            ok=$(echo "$runs" | jq -r '[.[] | select(.status=="completed" and .conclusion=="success")][0].databaseId // empty')
+            if [ -n "$ok" ]; then
+              echo "Using build run $ok for $SHA"
+              echo "run_id=$ok" >> "$GITHUB_OUTPUT"
+              break
+            fi
+            pending=$(echo "$runs" | jq '[.[] | select(.status!="completed")] | length')
+            if [ "$pending" = "0" ]; then
+              echo "::error::No successful Windows build for commit $SHA. Push it to main (or run the workflow on main) first, then re-run this job."
+              exit 1
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::error::Timed out waiting for the build of $SHA"
+              exit 1
+            fi
+            echo "Build of $SHA still running; waiting 30 s..."
+            sleep 30
+          done
+
+      - name: Download artifact and zip
+        run: |
+          set -euo pipefail
+          if ! gh run download "${{ steps.find.outputs.run_id }}" --repo "$REPO" -n HanLaser-windows -D HanLaser; then
+            echo "::error::Artifact HanLaser-windows of run ${{ steps.find.outputs.run_id }} is missing or expired (kept 30 days). Re-run the build on main, then re-run this job."
+            exit 1
+          fi
+          test -f HanLaser/HanLaser.exe
+          zip -qr HanLaser-windows.zip HanLaser
+          ls -l HanLaser-windows.zip
+
+      - name: Attach to the GitHub Release
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 \
+            || gh release create "$TAG" --repo "$REPO" --title "HanLaser $TAG" --generate-notes --verify-tag
+          gh release upload "$TAG" HanLaser-windows.zip --repo "$REPO" --clobber

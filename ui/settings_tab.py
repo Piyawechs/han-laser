@@ -458,7 +458,10 @@ class SettingsTab(QWidget):
 
     def _update_fits_env(self) -> None:
         try:
-            import fits_client  # noqa: F401
+            try:
+                import fits_client
+            except ImportError:
+                from vendor import fits_client
             wheel = ("ติดตั้ง fits_client แล้ว" if hasattr(fits_client.FitsClient, "query_table")
                      else "กรุณาอัปเดต fits_client ให้รองรับ query_table")
         except ImportError:
