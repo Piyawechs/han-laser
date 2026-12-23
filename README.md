@@ -23,29 +23,32 @@ python -m venv .venv
 
 | หน้า | ใช้ทำอะไร |
 |---|---|
-| **Verify** (หน้าแรก) | เลือก EN, Shift, Workorder, iQR code → สแกน code ของชิ้นที่มาร์กแล้ว (เครื่องสแกน USB หรือกล้อง Dino-Lite) → ขึ้น **PASS** (เขียว) หรือ **FAIL** (แดง) และบันทึกทุกครั้ง |
-| **Generate** | เลือก product → ดูรูปตำแหน่งมาร์กและ serial ตัวถัดไป → กรอก Lot และจำนวน → **Generate serial** (มีหน้ายืนยันก่อน) → **เปิด template** |
+| **Verify** (หน้าแรก) | เลือก EN, Shift, Part No., Workorder, iQR code → สแกน code ของชิ้นที่มาร์กแล้ว (เครื่องสแกน USB หรือกล้อง Dino-Lite) → ขึ้น **PASS** (เขียว) หรือ **FAIL** (แดง) และบันทึกทุกครั้ง |
+| **Generate** | เลือก product → ดูรูปตำแหน่งมาร์กและ serial ตัวถัดไป → เลือก Part No. และ Workorder จาก FITS แล้วกรอกจำนวน → **Generate serial** (มีหน้ายืนยันก่อน) → **เปิด template** |
 | **History** | ดูชุดที่สร้างไปแล้ว กรองตาม product หรือ lot ได้ ดับเบิลคลิกแถวเพื่อดูหรือ copy serial ทั้งชุด |
 | **Settings** (Engineer mode) | แก้ชื่อ, รหัส AAA/FFF/PPP, รูปแบบ, path ของ template / .txt / รูป และเพิ่มหรือลบ product แล้วกด **บันทึก** |
 
 ### Verify (ตรวจหลังมาร์ก)
 - เครื่องสแกน USB ทำงานเหมือนคีย์บอร์ด สแกนแล้วกด Enter ให้เอง โปรแกรมจะตรวจทันทีและล้างช่องรอสแกนตัวถัดไป
-- **PASS** เมื่อ serial เคยถูก generate, อยู่ใน Workorder ที่เลือก และยังไม่เคย PASS มาก่อน
-- **FAIL** มี 3 แบบ:
+- **PASS** เมื่อ serial เคยถูก generate, ตรงกับ Part No. และ Workorder ที่เลือก และยังไม่เคย PASS มาก่อน
+- **FAIL** จากการตรวจในเครื่อง เช่น
   - **ไม่พบในระบบ**: ไม่เคย generate
+  - **ผิด Part No.** เมื่อ Part No. ที่เลือกไม่ตรงกับชุดที่สร้าง serial
   - **ผิด Workorder**: serial อยู่ใน Workorder อื่น
   - **ซ้ำ**: เคย PASS ไปแล้ว ข้อความจะบอกเวลาและ EN ของครั้งแรก
 - **iQR code** เป็นค่าที่เลือกจาก dropdown (ไม่ได้สแกน) และบันทึกคู่กับ serial ทุกครั้ง
-- ทุกการสแกนเก็บในตาราง `verifications` ของ SQLite บันทึกเวลา, ค่าที่สแกนได้, serial, product, EN, Shift, Workorder, iQR, ผล และสาเหตุ
-- รายการใน dropdown (EN, Shift, Workorder, iQR code) Engineer ตั้งได้ที่หน้า Settings → แท็บ "Verify และทั่วไป" บรรทัดละ 1 รายการ
-- **Workorder = Lot ตอน Generate** ช่อง Workorder ในหน้า Generate ใช้รายการชุดเดียวกัน
+- ทุกการสแกนเก็บในตาราง `verifications` ของ SQLite บันทึกเวลา, ค่าที่สแกนได้, serial, product, EN, Shift, Part No., Workorder, iQR, ผล และสาเหตุ
+- รายการใน dropdown (EN, Shift, iQR code) Engineer ตั้งได้ที่หน้า Settings → แท็บ "Verify และทั่วไป" บรรทัดละ 1 รายการ
+- Generate และ Verify ใช้รายการ Part No. และ Workorder จาก FITS Production เสมอ รวมถึงโหมด Engineer และเมื่อปิดการส่ง log
+- เลือก Part No. เพื่อโหลด Workorder ของชิ้นส่วนนั้น กด **Refresh FITS** เพื่อโหลดรายการใหม่ หากโหลดไม่ได้จะสร้าง serial หรือสแกนไม่ได้
+- Part No. แยกจาก product และรหัส PPP ส่วน Workorder คือ Lot ของชุดที่สร้าง
 
 ### โหมดกล้อง Dino-Lite (อ่าน DataMatrix ต่อเนื่อง)
 หน้า Verify เลือก **รับค่าจาก**: **เครื่องสแกน USB** หรือ **กล้อง Dino-Lite** สลับได้ตลอด โปรแกรมจำว่าใช้แบบไหนไว้ใน `config.json`
 - เลือกกล้องแล้วจะมีภาพจากกล้องด้านขวา วางชิ้นงานใต้กล้อง อ่านได้แล้วตรวจทันที (ไม่ต้องกดอะไร)
 - ชิ้นที่ยังวางอยู่จะ**ไม่ตรวจซ้ำ** ต้องเอาออกจากกล้องก่อน (ไม่เห็น ~15 เฟรม) ถ้าวางชิ้นเดิมกลับมาจะตรวจอีกครั้งและขึ้น "ซ้ำ"
 - ชิ้นงานมีหลาย code ได้: ส่งไป verify เฉพาะ code ที่ตรง **Serial regex** (กรอบเขียว) code อื่นเป็นกรอบส้มและไม่ถูกตรวจ
-- ถ้ายังไม่เลือก EN / Shift / Workorder / iQR หรือกำลังส่ง FITS จะรอ แล้วตรวจชิ้นที่วางอยู่เมื่อพร้อม
+- ถ้ายังไม่เลือก EN / Shift / Part No. / Workorder / iQR หรือกำลังส่ง FITS จะรอ แล้วตรวจชิ้นที่วางอยู่เมื่อพร้อม
 - **ต้องปิด DinoCapture2 ก่อน** เพราะกล้องเปิดได้ทีละโปรแกรม ถ้าเปิดกล้องไม่ได้จะขึ้นข้อความสีแดงและปุ่ม **เชื่อมต่อกล้องใหม่**
 
 ตั้งค่าที่ Settings → "Verify, FITS และทั่วไป" → **กล้อง Dino-Lite**
@@ -68,7 +71,7 @@ python -m venv .venv
 1. ส่ง FITS **handshake** (model, operation, serial)
 2. ถ้า handshake ผ่าน ส่ง **log** ตาม parameter ที่ตั้งไว้ ได้ PASS เมื่อผ่านครบ
 
-ชิ้นที่ตรวจในเครื่องไม่ผ่าน (ไม่พบ / ผิด Workorder / ซ้ำ) จะไม่ถูกส่งไป FITS
+ชิ้นที่ตรวจในเครื่องไม่ผ่าน (ไม่พบ / ผิด Part No. / ผิด Workorder / ซ้ำ) จะไม่ถูกส่งไป FITS
 
 ถ้า FITS ปฏิเสธ หรือเน็ตล่ม / FITS ไม่ตอบ จะขึ้น **FAIL** และมีปุ่ม **ส่ง FITS ซ้ำ** หรือดับเบิลคลิกแถวนั้นในตาราง
 ถ้า handshake ผ่านไปแล้ว การส่งซ้ำจะส่งแค่ log
@@ -83,14 +86,16 @@ python -m venv .venv
 - Settings → "Verify, FITS และทั่วไป" → ตั้งค่า **Model**, **Operation** และ **Parameters** (บรรทัดละ `ชื่อ parameter = ค่า` เรียงตามลำดับใน FITS)
   - ส่วน "การเชื่อมต่อ" แสดงว่าตั้ง FITS_* ครบหรือยัง แต่ไม่แสดงค่าจริง
 - ค่าคงที่ที่ใช้ได้ในช่อง Parameters: `NA` (ส่งข้อความ NA), `-` (ส่งเครื่องหมาย -), `blank` (ส่งค่าว่าง) เช่น `Failure code = NA`
-- ช่อง Workorder ใส่ WO PN คู่กันได้ เช่น `WO-001 = PN-123`
+- สำหรับรายการจาก FITS ให้ใช้ wheel ที่รองรับ `query_table` แล้วกรอก **Model**, **Query operation**, **Part No. query** (`pn_query`) และ **Workorder query** (`wo_query`) ใน Settings จากนั้นกดบันทึก ระบบใช้ `FITS_REVISION` จาก `.env`
+- ค่า `wo_pn` ใน log มาจาก Part No. ของชุดที่สร้าง serial แม้ส่งซ้ำ
+- ก่อนเปิดโปรแกรมรุ่นนี้ ให้ลบคีย์ `workorders` และ `workorder_pn` จาก `config.json` เดิม ระบบเพิ่มคอลัมน์ Part No. ในฐานข้อมูลให้อัตโนมัติ ชุดเก่าที่ไม่มี Part No. จะตรวจไม่ผ่าน
 
 **โหมด Engineer (TEST)** เลือกได้ที่ช่อง "โหมด" ในหน้า Verify ต้องใส่รหัส Engineer
 - สแกน SN ปกติ แล้วโปรแกรมเติม `_test` ให้เอง เช่น `3853830D3265300001` → `3853830D3265300001_test`
 - ส่งไป **FITS TEST endpoint** จริง
   - ใช้ `FITS_TEST_URL` ถ้าตั้งไว้ ถ้าไม่ตั้งจะใช้ TEST URL ที่มากับ fits_client
   - ใช้ `FITS_TEST_USER`, `FITS_TEST_PASSWORD`, `FITS_TEST_PROJECT_ID`, `FITS_TEST_REVISION` ใน `.env` ถ้าตั้งไว้ ถ้าไม่ตั้งจะใช้ FITS_* ตัวปกติ
-- ยังเช็กว่า serial มีในระบบและตรง Workorder แต่**ไม่เช็กซ้ำ** (ทดลองซ้ำได้) และไม่นับรวมในยอดผ่านของ Workorder
+- ยังเช็กว่า serial มีในระบบและตรง Part No. และ Workorder แต่**ไม่เช็กซ้ำ** (ทดลองซ้ำได้) และไม่นับรวมในยอดผ่านของ Workorder
 - ในประวัติขึ้นเป็น `PASS TEST` / `FAIL TEST`
 - โหมด Operator ไม่รับ SN ที่ลงท้าย `_test`
 - กด "ออกจาก Engineer mode" แล้วจะกลับเป็นโหมด Operator
@@ -110,7 +115,7 @@ python -m venv .venv
 3. กด OK แล้ว Save template (.hs)
 
 ## รูปแบบ serial
-> config.json รุ่นเก่าที่ใช้ช่อง `prefix` โหลดไม่ได้อีกแล้ว ให้แก้ **เฉพาะส่วน `products`**: ลบ `prefix` แล้วเพิ่ม `assembler_code` / `fabrication_code` / `part_code` กับ `serial_format` ใหม่ หรือวางบล็อก product จาก `config.example.json` ห้ามลบทั้งไฟล์ เพราะมีรายการ EN/Workorder/FITS และรหัสผ่าน Engineer อยู่ด้วย
+> config.json รุ่นเก่าที่ใช้ช่อง `prefix` โหลดไม่ได้อีกแล้ว ให้แก้ **เฉพาะส่วน `products`**: ลบ `prefix` แล้วเพิ่ม `assembler_code` / `fabrication_code` / `part_code` กับ `serial_format` ใหม่ หรือวางบล็อก product จาก `config.example.json` ห้ามลบทั้งไฟล์ เพราะมีรายการ EN/FITS และรหัสผ่าน Engineer อยู่ด้วย
 > เปลี่ยน PPP (P/N) ใน Settings แล้วเลขลำดับเริ่ม `00001` ใหม่เอง และกลับมาใช้ P/N เดิมจะนับต่อ ทุกรหัสต้องยาว 3 ตัว
 
 ช่องรูปแบบใช้ Python format และมีตัวแปรให้ใช้ดังนี้:
@@ -143,9 +148,9 @@ Ceramic Box ใช้ serial 18 ตัวอักษร `AAAFFFPPPYYWWNNNNN` �
 ## CLI
 ```
 python han_laser.py status                                  # serial ตัวถัดไปของทุก product
-python han_laser.py -p ceramic_box generate -n 100 --lot LOT001
+python han_laser.py -p ceramic_box generate -n 100 --lot LOT001 --part-no DEMO-1
 python han_laser.py -p lid launch                           # เปิด template ของ lid
-python han_laser.py -p lid run -n 50 --lot LOT002           # generate แล้ว launch
+python han_laser.py -p lid run -n 50 --lot LOT002 --part-no DEMO-2           # generate แล้ว launch
 ```
 
 ## ไฟล์ข้อมูล (`data/`, ไม่อยู่ใน git)

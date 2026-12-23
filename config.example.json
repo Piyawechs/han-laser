@@ -9,14 +9,15 @@
   "_comment_lists": "รายการ dropdown หน้า Verify (แก้ในหน้า Settings) ตัวอย่างนี้เป็นค่าสมมติ",
   "operators": ["EN001", "EN002"],
   "shifts": ["A", "B", "C"],
-  "workorders": ["WO-TEST-001"],
   "iqr_codes": ["IQR-TEST-01"],
-  "workorder_pn": {"WO-TEST-001": "PN-TEST-001"},
   "fits": {
-    "_comment": "model / operation / parameters ใส่ในหน้า Settings (ไม่เก็บค่าจริงใน repo) URL และรหัสอ่านจาก fits_env.bat",
+    "_comment": "model / operation / parameters ใส่ในหน้า Settings (ไม่เก็บค่าจริงใน repo) URL และรหัสอ่านจาก .env",
     "enabled": false,
     "model": "",
     "operation": "",
+    "query_operation": "-",
+    "pn_query": "",
+    "wo_query": "",
     "parameters": [],
     "fsp": ",",
     "timeout": 20.0

@@ -42,7 +42,7 @@ class Base(unittest.TestCase):
         return (self.dir / f"out/serial_{pid}.txt").read_bytes().decode()
 
     def gen(self, count, pid=None, lot="", now=None):
-        return hl.generate(self.app, pid, count, lot, now=now or self.day1)
+        return hl.generate(self.app, pid, count, lot, part_no="PN1", now=now or self.day1)
 
 
 class GenerateTest(Base):
@@ -181,7 +181,12 @@ class ConfigTest(Base):
 
     def test_lists_must_be_strings(self):
         with self.assertRaises(ValueError):
-            self.write_cfg({"workorders": ["ok", ""], "products": {"a": product("a", "A")}})
+            self.write_cfg({"operators": ["ok", ""], "products": {"a": product("a", "A")}})
+
+    def test_removed_keys_rejected(self):
+        for key, value in (("workorders", []), ("workorder_pn", {})):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.write_cfg({key: value, "products": {"a": product("a", "A")}})
 
     def test_bad_encoding(self):
         with self.assertRaises(ValueError):
@@ -220,7 +225,7 @@ class ConfigTest(Base):
         shutil.copy(ROOT / "config.example.json", self.dir / "ex.json")
         app = hl.AppConfig.load(self.dir / "ex.json")
         p = app.products["ceramic_box"]
-        gen = lambda n: hl.generate(app, "ceramic_box", n, "WO1", now=self.day1).serials  # noqa: E731
+        gen = lambda n: hl.generate(app, "ceramic_box", n, "WO1", part_no="PN1", now=self.day1).serials  # noqa: E731
         self.assertEqual(gen(2)[-1], "3853830D3264600002")
         p.part_code = "0D4"
         self.assertEqual(gen(1), ["3853830D4264600001"])      # P/N ใหม่ เริ่ม 00001
@@ -243,7 +248,7 @@ class ConfigTest(Base):
             (datetime(2027, 1, 1), "3853830D3265300002"),
             (datetime(2027, 1, 4), "3853830D3270100003"),
         ]:
-            serial, = hl.generate(app, "ceramic_box", 1, "WO1", now=day).serials
+            serial, = hl.generate(app, "ceramic_box", 1, "WO1", part_no="PN1", now=day).serials
             self.assertEqual(len(serial), 18)
             self.assertEqual(serial, expected)
 
@@ -334,15 +339,15 @@ class VerifyTest(Base):
     def setUp(self):
         super().setUp()
         self.store = hl.open_store(self.app)
-        hl.generate(self.app, "ceramic_box", 3, "WO1", now=self.day1, store=self.store)
-        hl.generate(self.app, "lid", 2, "WO2", now=self.day1, store=self.store)
+        hl.generate(self.app, "ceramic_box", 3, "WO1", part_no="PN1", now=self.day1, store=self.store)
+        hl.generate(self.app, "lid", 2, "WO2", part_no="PN1", now=self.day1, store=self.store)
 
     def tearDown(self):
         self.store.close()
         super().tearDown()
 
     def v(self, code, wo="WO1"):
-        return hl.verify(self.store, code, "EN01", "A", wo, now=self.day1, iqr="IQR9")
+        return hl.verify(self.store, code, "EN01", "A", wo, part_no="PN1", now=self.day1, iqr="IQR9")
 
     def test_pass(self):
         r = self.v("CB26110001")
@@ -355,6 +360,15 @@ class VerifyTest(Base):
     def test_not_found(self):
         r = self.v("CB26119999")
         self.assertEqual((r.ok, r.reason), (False, "NOT_FOUND"))
+
+    def test_batch_part_and_wrong_selection(self):
+        self.assertEqual(self.store.list_batches()[0]["part_no"], "PN1")
+        self.assertEqual(self.store.serial_info("CB26110001")["part_no"], "PN1")
+        result = hl.verify(self.store, "CB26110001", "E", "A", "WO1", "PN2")
+        self.assertEqual(result.reason, "WRONG_PART_NO")
+        self.assertEqual(self.store.verification(result.id)["part_no"], "PN2")
+        with self.assertRaises(ValueError):
+            hl.generate(self.app, "ceramic_box", 1, "WO1", "  ", store=self.store)
 
     def test_wrong_workorder(self):
         r = self.v("LD26110001", wo="WO1")
@@ -404,17 +418,57 @@ class FitsCoreTest(Base):
         self.app.validate()
 
     def test_roundtrip(self):
-        self.app.workorder_pn = {"WO1": "PN1"}
+        self.app.fits.pn_query = "demo_parts"
+        self.app.fits.wo_query = "demo_orders"
         self.app.save()
         again = hl.AppConfig.load(self.dir / "config.json")
         self.assertEqual(again.fits, self.app.fits)
-        self.assertEqual(again.workorder_pn, {"WO1": "PN1"})
+
+    def test_cli_requires_production_lists(self):
+        from unittest.mock import Mock, patch
+        fs = self.app.fits
+        fs.pn_query, fs.wo_query = "demo_parts", "demo_orders"
+        self.app.save()
+        args = ["-c", str(self.dir / "config.json"), "generate", "-n", "1",
+                "--part-no", "PN1", "--lot", "WO2"]
+        client = Mock()
+        client.query_table.return_value = Mock(ok=True, rows=[{"part_no": "PN1"}])
+        client.query.return_value = Mock(ok=True, message="parameter:WO1,WO2")
+        with patch.object(hl, "make_fits_client", return_value=client) as factory, patch("builtins.print"):
+            self.assertEqual(hl.main(args), 0)
+            self.assertFalse(factory.call_args.kwargs["test"])
+            client.query_table.assert_called_once_with("M", "-", "M", "demo_parts", ",")
+            client.query.assert_called_once_with("M", "-", "PN1", "demo_orders", ",")
+            client.query.side_effect = OSError("offline")
+            self.assertEqual(hl.main(args), 1)
+        with hl.open_store(self.app) as store:
+            self.assertEqual(len(store.list_batches()), 1)
+
+    def test_parse_lists(self):
+        self.assertEqual(hl.parse_part_numbers([{"part_no": " B "}, {}, {"part_no": None},
+                                                {"part_no": "A"}, {"part_no": "B"}]), ["B", "A"])
+        self.assertEqual(hl.parse_workorders(" Parameter: Batch#3,Batch#4, TEST-009, ,"),
+                         ["Batch#3", "Batch#4", "TEST-009"])
+        self.assertEqual(hl.parse_workorders("A| B", "|"), ["A", "B"])
+        self.assertEqual(hl.parse_workorders("parameter: ,"), [])
+        self.assertEqual(hl.parse_part_numbers([]), [])
+
+    def test_list_failures(self):
+        from unittest.mock import Mock
+        client = Mock()
+        client.query.return_value = Mock(ok=False, message="denied")
+        result = hl.fits_fetch_workorders(client, self.app, "PN1")
+        self.assertFalse(result.ok)
+        self.assertIn("denied", result.message)
+        client.query_table.return_value = Mock(ok=True, rows=[])
+        self.assertFalse(hl.fits_fetch_part_numbers(client, self.app).ok)
+        client.query.side_effect = OSError("offline")
+        self.assertIn("offline", hl.fits_fetch_workorders(client, self.app, "PN1").message)
 
     def test_log_values_need_wo_pn(self):
         with self.assertRaises(hl.FitsSetupError):
             hl.fits_log_values(self.app, {"serial": "S1", "workorder": "WO1"})
-        self.app.workorder_pn = {"WO1": "PN1"}
-        self.assertEqual(hl.fits_log_values(self.app, {"serial": "S1", "workorder": "WO1"}),
+        self.assertEqual(hl.fits_log_values(self.app, {"serial": "S1", "wo_pn": "PN1"}),
                          (["Unit S/N", "WO PN"], ["S1", "PN1"]))
 
     def test_constant_values(self):
@@ -425,9 +479,8 @@ class FitsCoreTest(Base):
                          (["Result", "Failure code", "Remark", "Empty"], ["PASS", "NA", "-", ""]))
 
     def test_value_with_separator_rejected(self):
-        self.app.workorder_pn = {"WO1": "P,N"}
         with self.assertRaises(hl.FitsSetupError):
-            hl.fits_log_values(self.app, {"serial": "S1", "workorder": "WO1"})
+            hl.fits_log_values(self.app, {"serial": "S1", "wo_pn": "P,N"})
 
     def test_client_from_env(self):
         env = {"FITS_URL": "https://prod.example/svc", "FITS_PROJECT_ID": "1", "FITS_USER": "u",
@@ -487,8 +540,8 @@ class FitsCoreTest(Base):
 
     def test_pending_finish_and_retry_rules(self):
         with hl.open_store(self.app) as s:
-            hl.generate(self.app, "ceramic_box", 2, "WO1", now=self.day1, store=s)
-            r = hl.verify(s, "CB26110001", "E", "A", "WO1", now=self.day1, pending=True)
+            hl.generate(self.app, "ceramic_box", 2, "WO1", part_no="PN1", now=self.day1, store=s)
+            r = hl.verify(s, "CB26110001", "E", "A", "WO1", part_no="PN1", now=self.day1, pending=True)
             self.assertTrue(r.pending and not r.ok)
             self.assertEqual(s.verification(r.id)["result"], "PENDING")
             # PENDING ยังไม่นับว่าผ่าน -> ไม่ซ้ำ
@@ -497,7 +550,7 @@ class FitsCoreTest(Base):
             row, skip = hl.retry_check(s, r.id)
             self.assertTrue(skip)
             # สแกนใหม่แล้วผ่าน -> แถวเก่าส่งซ้ำไม่ได้แล้ว
-            r2 = hl.verify(s, "CB26110001", "E", "A", "WO1", now=self.day1)
+            r2 = hl.verify(s, "CB26110001", "E", "A", "WO1", part_no="PN1", now=self.day1)
             self.assertTrue(r2.ok)
             with self.assertRaises(ValueError):
                 hl.retry_check(s, r.id)
@@ -506,15 +559,15 @@ class FitsCoreTest(Base):
 
     def test_test_mode_rules(self):
         with hl.open_store(self.app) as s:
-            hl.generate(self.app, "ceramic_box", 1, "WO1", now=self.day1, store=s)
-            r = hl.verify(s, "cb26110001", "E", "A", "WO1", now=self.day1, test=True)
+            hl.generate(self.app, "ceramic_box", 1, "WO1", part_no="PN1", now=self.day1, store=s)
+            r = hl.verify(s, "cb26110001", "E", "A", "WO1", part_no="PN1", now=self.day1, test=True)
             self.assertEqual((r.ok, r.serial, r.test), (True, "CB26110001_test", True))
-            r = hl.verify(s, "CB26110001_TEST", "E", "A", "WO1", now=self.day1, test=True)
+            r = hl.verify(s, "CB26110001_TEST", "E", "A", "WO1", part_no="PN1", now=self.day1, test=True)
             self.assertEqual(r.serial, "CB26110001_test")      # ไม่เติมซ้ำ
-            self.assertTrue(hl.verify(s, "CB26110001", "E", "A", "WO1", now=self.day1).ok)  # test ไม่นับ
-            r = hl.verify(s, "CB26110001_test", "E", "A", "WO1", now=self.day1)
+            self.assertTrue(hl.verify(s, "CB26110001", "E", "A", "WO1", part_no="PN1", now=self.day1).ok)  # test ไม่นับ
+            r = hl.verify(s, "CB26110001_test", "E", "A", "WO1", part_no="PN1", now=self.day1)
             self.assertEqual(r.reason, "TEST_SERIAL")
-            self.assertEqual(hl.verify(s, "CB26119999", "E", "A", "WO1", test=True).reason, "NOT_FOUND")
+            self.assertEqual(hl.verify(s, "CB26119999", "E", "A", "WO1", part_no="PN1", test=True).reason, "NOT_FOUND")
 
 
 class EnvFileTest(Base):
@@ -556,6 +609,8 @@ class StoreTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             db = Path(d) / "old.db"
             c = sqlite3.connect(db)
+            c.execute("CREATE TABLE batches (id INTEGER PRIMARY KEY, lot TEXT, created_at TEXT)")
+            c.execute("INSERT INTO batches VALUES (1, 'W', 't')")
             c.execute("CREATE TABLE verifications (id INTEGER PRIMARY KEY AUTOINCREMENT, scanned_at TEXT NOT NULL,"
                       " raw_code TEXT NOT NULL, serial TEXT NOT NULL, product TEXT NOT NULL DEFAULT '',"
                       " en TEXT NOT NULL, shift TEXT NOT NULL, workorder TEXT NOT NULL, result TEXT NOT NULL,"
@@ -566,6 +621,8 @@ class StoreTest(unittest.TestCase):
             c.close()
             with Store(db) as s:
                 rows = s.list_verifications()
+                self.assertEqual(s.list_batches()[0]["part_no"], "")
+                self.assertEqual(rows[0]["part_no"], "")
                 self.assertEqual((len(rows), rows[0]["iqr"]), (1, ""))
                 with s.transaction():
                     s.add_verification("t", "B", "B", "", "e", "s", "w", "PASS", "", iqr="Q1")

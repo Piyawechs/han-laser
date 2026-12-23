@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS batches (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     product      TEXT NOT NULL,
     lot          TEXT NOT NULL DEFAULT '',
+    part_no    TEXT NOT NULL DEFAULT '',
     count        INTEGER NOT NULL,
     first_serial TEXT NOT NULL,
     last_serial  TEXT NOT NULL,
@@ -35,9 +36,10 @@ CREATE TABLE IF NOT EXISTS verifications (
     en         TEXT NOT NULL,
     shift      TEXT NOT NULL,
     workorder  TEXT NOT NULL,
+    part_no    TEXT NOT NULL DEFAULT '',
     iqr        TEXT NOT NULL DEFAULT '',
     result     TEXT NOT NULL,          -- PASS | FAIL | PENDING (กำลังส่ง FITS)
-    reason     TEXT NOT NULL DEFAULT '', -- '' | NOT_FOUND | WRONG_WORKORDER | DUPLICATE | TEST_SERIAL
+    reason     TEXT NOT NULL DEFAULT '', -- '' | NOT_FOUND | WRONG_PART_NO | WRONG_WORKORDER | DUPLICATE | TEST_SERIAL
                                          --    | FITS_HANDSHAKE | FITS_LOG | FITS_ERROR
     test          INTEGER NOT NULL DEFAULT 0,   -- 1 = Engineer test (_test, FITS TEST endpoint)
     fits_handshake TEXT NOT NULL DEFAULT '',    -- '' | OK | NG | ERROR
@@ -62,8 +64,11 @@ class Store:
 
     def _migrate(self) -> None:
         """เพิ่มคอลัมน์ใหม่ให้ DB ที่สร้างจากเวอร์ชันก่อน"""
+        if "part_no" not in {r[1] for r in self.conn.execute("PRAGMA table_info(batches)")}:
+            self.conn.execute("ALTER TABLE batches ADD COLUMN part_no TEXT NOT NULL DEFAULT ''")
         cols = {r[1] for r in self.conn.execute("PRAGMA table_info(verifications)")}
-        for name, decl in (("iqr", "TEXT NOT NULL DEFAULT ''"), ("test", "INTEGER NOT NULL DEFAULT 0"),
+        for name, decl in (("part_no", "TEXT NOT NULL DEFAULT ''"),
+                           ("iqr", "TEXT NOT NULL DEFAULT ''"), ("test", "INTEGER NOT NULL DEFAULT 0"),
                            ("fits_handshake", "TEXT NOT NULL DEFAULT ''"),
                            ("fits_log", "TEXT NOT NULL DEFAULT ''"),
                            ("fits_message", "TEXT NOT NULL DEFAULT ''")):
@@ -127,7 +132,7 @@ class Store:
     def serial_info(self, serial: str) -> sqlite3.Row | None:
         """serial นี้อยู่ batch/lot/product ไหน (None = ไม่เคย generate)"""
         return self.conn.execute(
-            "SELECT s.serial, s.product, s.batch_id, b.lot FROM serials s JOIN batches b ON b.id = s.batch_id"
+            "SELECT s.serial, s.product, s.batch_id, b.lot, b.part_no FROM serials s JOIN batches b ON b.id = s.batch_id"
             " WHERE s.serial = ?", (serial,)).fetchone()
 
     def first_pass(self, serial: str) -> sqlite3.Row | None:
@@ -147,12 +152,12 @@ class Store:
 
     def add_verification(self, scanned_at: str, raw_code: str, serial: str, product: str, en: str,
                          shift: str, workorder: str, result: str, reason: str, iqr: str = "",
-                         test: bool = False) -> int:
+                         test: bool = False, part_no: str = "") -> int:
         cur = self.conn.execute(
             "INSERT INTO verifications"
-            " (scanned_at, raw_code, serial, product, en, shift, workorder, iqr, result, reason, test)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (scanned_at, raw_code, serial, product, en, shift, workorder, iqr, result, reason, int(test)))
+            " (scanned_at, raw_code, serial, product, en, shift, workorder, iqr, result, reason, test, part_no)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (scanned_at, raw_code, serial, product, en, shift, workorder, iqr, result, reason, int(test), part_no))
         return cur.lastrowid
 
     def list_verifications(self, workorder: str | None = None, limit: int = 300) -> list[sqlite3.Row]:
@@ -179,11 +184,11 @@ class Store:
     # ------------------------------------------------------------ write (เรียกภายใน transaction)
 
     def add_batch(self, product: str, lot: str, serials: list[str], seqs: list[int],
-                  period: str, txt_path: str, created_at: str) -> int:
+                  period: str, txt_path: str, created_at: str, part_no: str = "") -> int:
         cur = self.conn.execute(
-            "INSERT INTO batches (product, lot, count, first_serial, last_serial, txt_path, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (product, lot, len(serials), serials[0], serials[-1], txt_path, created_at),
+            "INSERT INTO batches (product, lot, count, first_serial, last_serial, txt_path, created_at, part_no)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (product, lot, len(serials), serials[0], serials[-1], txt_path, created_at, part_no),
         )
         batch_id = cur.lastrowid
         self.conn.executemany(

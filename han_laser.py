@@ -5,9 +5,9 @@
 core นี้ใช้ได้กับ Python 3.9+ ไม่ต้องติดตั้ง package เพิ่ม (UI ใช้ PySide6 แยกไฟล์)
 
     python han_laser.py status
-    python han_laser.py -p ceramic_box generate -n 100 --lot LOT001
+    python han_laser.py -p ceramic_box generate -n 100 --lot LOT001 --part-no DEMO-1
     python han_laser.py -p lid launch
-    python han_laser.py -p lid run -n 100 --lot LOT001     (generate + launch)
+    python han_laser.py -p lid run -n 100 --lot LOT001 --part-no DEMO-1     (generate + launch)
 """
 from __future__ import annotations
 
@@ -107,7 +107,7 @@ class Product:
 FITS_SOURCES = {
     "serial": "Serial (โหมด Engineer มี _test ต่อท้าย)",
     "workorder": "Workorder",
-    "wo_pn": "WO PN (ตั้งคู่กับ Workorder ใน Settings)",
+    "wo_pn": "WO PN (Part No. ของ batch)",
     "iqr": "iQR code",
     "result": "ผล (PASS)",
     "failure_code": "Failure code (ว่างเมื่อ PASS)",
@@ -127,11 +127,20 @@ class FitsSettings:
     enabled: bool = False
     model: str = ""
     operation: str = ""
+    query_operation: str = "-"
+    pn_query: str = ""
+    wo_query: str = ""
     parameters: list = field(default_factory=list)   # [["<parameter name>", "<source>"], ...]
     fsp: str = ","
     timeout: float = 20.0
 
+    def queries_configured(self) -> bool:
+        return all(x.strip() for x in (self.model, self.query_operation, self.pn_query, self.wo_query))
+
     def validate(self) -> None:
+        if not all(isinstance(value, str) for value in
+                   (self.model, self.operation, self.query_operation, self.pn_query, self.wo_query)):
+            raise ValueError("FITS: model, operation และ query ต้องเป็นข้อความ")
         if self.fsp not in (",", ";", ":", "|"):
             raise ValueError("FITS: ตัวคั่น (fsp) ต้องเป็น , ; : หรือ |")
         if not (isinstance(self.timeout, (int, float)) and 1 <= self.timeout <= 120):
@@ -188,9 +197,7 @@ class AppConfig:
     engineer_password: str = ""       # hash (pbkdf2) ว่าง = ยังไม่ได้ตั้ง
     operators: list = field(default_factory=list)          # EN ให้เลือกในหน้า Verify
     shifts: list = field(default_factory=lambda: ["A", "B", "C"])
-    workorders: list = field(default_factory=list)         # = Lot ตอน Generate
     iqr_codes: list = field(default_factory=list)          # iQR ให้เลือกในหน้า Verify (บันทึกคู่กับ serial)
-    workorder_pn: dict = field(default_factory=dict)       # Workorder -> WO PN (ส่ง FITS)
     fits: FitsSettings = field(default_factory=FitsSettings)
     input_mode: str = "usb"           # หน้า Verify รับค่าจาก "usb" (เครื่องสแกน) หรือ "camera" (Dino-Lite)
     camera: CameraSettings = field(default_factory=CameraSettings)
@@ -216,13 +223,10 @@ class AppConfig:
             if pid != prod.id:
                 raise ValueError(f"product key '{pid}' ไม่ตรงกับ id '{prod.id}'")
             prod.validate()
-        for name in ("operators", "shifts", "workorders", "iqr_codes"):
+        for name in ("operators", "shifts", "iqr_codes"):
             v = getattr(self, name)
             if not isinstance(v, list) or not all(isinstance(x, str) and x.strip() for x in v):
                 raise ValueError(f"{name} ต้องเป็นรายการข้อความ (ไม่ว่าง)")
-        if not (isinstance(self.workorder_pn, dict)
-                and all(isinstance(k, str) and isinstance(v, str) for k, v in self.workorder_pn.items())):
-            raise ValueError("workorder_pn ต้องเป็น {workorder: pn}")
         self.fits.validate()
         if self.input_mode not in INPUT_MODES:
             raise ValueError(f"input_mode ต้องเป็น {' หรือ '.join(INPUT_MODES)}")
@@ -326,6 +330,7 @@ class Batch:
     id: int
     product: str
     lot: str
+    part_no: str
     serials: list
     txt_path: str
     created_at: str
@@ -379,10 +384,13 @@ def preview(app: AppConfig, product_id: str | None, count: int,
             store.close()
 
 
-def generate(app: AppConfig, product_id: str | None, count: int, lot: str = "",
+def generate(app: AppConfig, product_id: str | None, count: int, lot: str = "", part_no: str = "",
              now: datetime | None = None, store: Store | None = None) -> Batch:
     now = now or datetime.now()
     prod = app.product(product_id)
+    part_no = part_no.strip()
+    if not part_no:
+        raise ValueError("เลือก Part No. ก่อน Generate")
     txt = ensure_txt_dir(app, prod)
     own = store is None
     store = store or open_store(app)
@@ -399,7 +407,7 @@ def generate(app: AppConfig, product_id: str | None, count: int, lot: str = "",
             stamp = now.isoformat(timespec="seconds")
             try:
                 batch_id = store.add_batch(prod.id, lot, serials, list(range(start, start + count)),
-                                           prod.period_key(now), str(txt), stamp)
+                                           prod.period_key(now), str(txt), stamp, part_no)
             except sqlite3.IntegrityError as e:
                 raise ValueError(f"บันทึกไม่ได้ serial ซ้ำ ({e})") from None
 
@@ -410,7 +418,7 @@ def generate(app: AppConfig, product_id: str | None, count: int, lot: str = "",
                 shutil.copy2(txt, archive / f"{txt.stem}_{now:%Y%m%d_%H%M%S}{txt.suffix}")
             # เขียนไฟล์เป็นขั้นสุดท้าย ถ้าเขียนไม่ได้ transaction จะ rollback ไม่มีอะไรถูกบันทึก
             atomic_write_text(txt, app.txt_newline.join(serials) + app.txt_newline, app.txt_encoding)
-        return Batch(batch_id, prod.id, lot, serials, str(txt), stamp)
+        return Batch(batch_id, prod.id, lot, part_no, serials, str(txt), stamp)
     finally:
         if own:
             store.close()
@@ -442,7 +450,7 @@ def is_running(image_name: str) -> bool:
 class VerifyResult:
     ok: bool
     serial: str          # serial ที่บันทึก/ส่ง FITS (โหมด test มี _test ต่อท้าย)
-    reason: str          # '' | EMPTY | NOT_FOUND | WRONG_WORKORDER | DUPLICATE | TEST_SERIAL
+    reason: str          # '' | EMPTY | NOT_FOUND | WRONG_PART_NO | WRONG_WORKORDER | DUPLICATE | TEST_SERIAL
     message: str
     product: str = ""
     id: int | None = None
@@ -478,7 +486,7 @@ def pick_serial(pattern: re.Pattern, codes: list[str]) -> str | None:
     return None
 
 
-def verify(store: Store, raw_code: str, en: str, shift: str, workorder: str,
+def verify(store: Store, raw_code: str, en: str, shift: str, workorder: str, part_no: str = "",
            now: datetime | None = None, iqr: str = "", test: bool = False,
            pending: bool = False) -> VerifyResult:
     """ตรวจ serial หลังมาร์ก: ต้องเคย generate, อยู่ใน workorder ที่เลือก และยังไม่เคย PASS
@@ -487,8 +495,9 @@ def verify(store: Store, raw_code: str, en: str, shift: str, workorder: str,
     test=True (โหมด Engineer): ต่อ _test ท้าย serial ให้เอง ไม่เช็กซ้ำ และไม่นับเป็นของจริง
     pending=True: ผ่านในเครื่องแล้วบันทึกเป็น PENDING รอ finish_fits() หลังส่ง FITS
     """
-    if not (en and shift and workorder):
-        raise ValueError("เลือก EN, Shift และ Workorder ก่อนสแกน")
+    part_no = part_no.strip()
+    if not (en and shift and workorder and part_no):
+        raise ValueError("เลือก EN, Shift, Part No. และ Workorder ก่อนสแกน")
     code = normalize_code(raw_code)
     if not code:
         return VerifyResult(False, "", "EMPTY", "ไม่มีข้อมูลจากการสแกน")
@@ -504,6 +513,8 @@ def verify(store: Store, raw_code: str, en: str, shift: str, workorder: str,
             reason, msg = "TEST_SERIAL", "SN ที่ลงท้าย _test ใช้ได้เฉพาะโหมด Engineer"
         elif info is None:
             reason, msg = "NOT_FOUND", f"ไม่พบ serial {base} ในระบบ (ไม่เคย generate)"
+        elif info["part_no"] != part_no:
+            reason, msg = "WRONG_PART_NO", f"Part No. ของ serial นี้คือ {info['part_no'] or '-'} ไม่ใช่ {part_no}"
         elif info["lot"] != workorder:
             reason, msg = "WRONG_WORKORDER", f"serial นี้อยู่ใน Workorder {info['lot'] or '-'} ไม่ใช่ {workorder}"
         else:
@@ -516,7 +527,7 @@ def verify(store: Store, raw_code: str, en: str, shift: str, workorder: str,
         ok = reason == ""
         result = ("PENDING" if pending else "PASS") if ok else "FAIL"
         vid = store.add_verification(stamp, raw_code, serial, product, en, shift, workorder,
-                                     result, reason, iqr, test)
+                                     result, reason, iqr, test, part_no)
     return VerifyResult(ok and not pending, serial, reason, msg, product, vid, ok and pending, test)
 
 
@@ -603,15 +614,59 @@ def make_fits_client(app: AppConfig, test: bool = False, environ=None):
     return fits_client.FitsClient(cfg)
 
 
+def parse_part_numbers(rows) -> list[str]:
+    parts = ((row.get("part_no") or "").strip() for row in rows)
+    return list(dict.fromkeys(part for part in parts if part))
+
+
+def parse_workorders(message: str, fsp: str = ",") -> list[str]:
+    message = (message or "").strip()
+    if message.lower().startswith("parameter:"):
+        message = message[len("parameter:"):]
+    return [item.strip() for item in message.split(fsp) if item.strip()]
+
+
+@dataclass
+class FitsListOutcome:
+    ok: bool
+    items: list[str]
+    message: str = ""
+
+
+def _fetch_list(client, fs: FitsSettings, part_no: str | None) -> FitsListOutcome:
+    parts = part_no is None
+    label = "Part No." if parts else "Workorder"
+    try:
+        query = client.query_table if parts else client.query
+        result = query(fs.model, fs.query_operation, fs.model if parts else part_no,
+                       fs.pn_query if parts else fs.wo_query, fs.fsp)
+        if not result.ok:
+            return FitsListOutcome(False, [], f"FITS {label}: {result.message or 'NG'}")
+        items = parse_part_numbers(result.rows) if parts else parse_workorders(result.message, fs.fsp)
+        if not items:
+            return FitsListOutcome(False, [], f"FITS ไม่พบรายการ {label}")
+        return FitsListOutcome(True, items)
+    except Exception as e:
+        return FitsListOutcome(False, [], f"FITS {label}: {type(e).__name__}: {e}")
+
+
+def fits_fetch_part_numbers(client, app: AppConfig) -> FitsListOutcome:
+    return _fetch_list(client, app.fits, None)
+
+
+def fits_fetch_workorders(client, app: AppConfig, part_no: str) -> FitsListOutcome:
+    return _fetch_list(client, app.fits, part_no)
+
+
 def fits_log_values(app: AppConfig, ctx: dict) -> tuple[list, list]:
     """ชื่อ parameter และค่า ตามลำดับใน Settings ctx มี key ตาม FITS_SOURCES"""
     fs = app.fits
     names, values = [], []
     for name, src in fs.parameters:
         if src == "wo_pn":
-            val = app.workorder_pn.get(ctx.get("workorder", ""), "")
+            val = ctx.get("wo_pn", "")
             if not val:
-                raise FitsSetupError(f"ยังไม่ได้ตั้ง WO PN ของ Workorder {ctx.get('workorder')} (Settings)")
+                raise FitsSetupError("ไม่พบ Part No. ของ batch")
         elif src in FITS_CONSTANTS:
             val = FITS_CONSTANTS[src]
         else:
@@ -623,9 +678,11 @@ def fits_log_values(app: AppConfig, ctx: dict) -> tuple[list, list]:
     return names, values
 
 
-def fits_context(row) -> dict:
+def fits_context(store: Store, row) -> dict:
     """ค่าสำหรับ FITS log จากแถว verifications (ส่งเฉพาะชิ้นที่ผ่านในเครื่อง -> result PASS)"""
-    return {"serial": row["serial"], "workorder": row["workorder"], "iqr": row["iqr"], "en": row["en"],
+    serial = row["serial"].removesuffix(TEST_SUFFIX) if row["test"] else row["serial"]
+    info = store.serial_info(serial)
+    return {"wo_pn": info["part_no"] if info else "", "serial": row["serial"], "workorder": row["workorder"], "iqr": row["iqr"], "en": row["en"],
             "shift": row["shift"], "product": row["product"], "result": "PASS", "failure_code": ""}
 
 
@@ -717,7 +774,8 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("generate", "run"):
         p = sub.add_parser(name, help="สร้างไฟล์ serial" + (" แล้วเปิด template" if name == "run" else ""))
         p.add_argument("-n", "--count", type=int, required=True)
-        p.add_argument("--lot", default="")
+        p.add_argument("--lot", required=True)
+        p.add_argument("--part-no", required=True)
     sub.add_parser("launch", help="เปิด template ของ product")
     sub.add_parser("status", help="แสดง serial ตัวถัดไปของทุก product")
     args = ap.parse_args(argv)
@@ -726,7 +784,16 @@ def main(argv: list[str] | None = None) -> int:
         load_env_file(Path(args.config).resolve().parent / ENV_FILE)
         app = AppConfig.load(args.config)
         if args.cmd in ("generate", "run"):
-            b = generate(app, args.product, args.count, args.lot)
+            if not app.fits.queries_configured():
+                raise FitsSetupError("FITS query ยังไม่ตั้งค่า")
+            client = make_fits_client(app, test=False)
+            parts = fits_fetch_part_numbers(client, app)
+            if args.part_no not in parts.items:
+                raise FitsSetupError(parts.message or "ไม่พบ Part No. ใน FITS")
+            orders = fits_fetch_workorders(client, app, args.part_no)
+            if args.lot not in orders.items:
+                raise FitsSetupError(orders.message or "ไม่พบ Workorder ของ Part No. นี้ใน FITS")
+            b = generate(app, args.product, args.count, args.lot, args.part_no)
             print(f"[{b.product}] สร้าง {len(b.serials)} serial: {b.serials[0]} .. {b.serials[-1]}")
             print(f"เขียนลง {b.txt_path}")
         if args.cmd in ("launch", "run"):

@@ -157,25 +157,26 @@ class SettingsTab(QWidget):
         # ---- รายการ dropdown ของหน้า Verify (บรรทัดละ 1 รายการ)
         self.operators = QPlainTextEdit()
         self.shifts = QPlainTextEdit()
-        self.workorders = QPlainTextEdit()
         self.iqr_codes = QPlainTextEdit()
         vrow = QHBoxLayout()
         for title, w in (("EN (พนักงาน)", self.operators), ("Shift", self.shifts),
-                         ("Workorder = WO PN", self.workorders), ("iQR code", self.iqr_codes)):
+                         ("iQR code", self.iqr_codes)):
             w.setMinimumHeight(160)
             w.setPlaceholderText("บรรทัดละ 1 รายการ")
             col = QVBoxLayout()
             col.addWidget(QLabel(title))
             col.addWidget(w)
             vrow.addLayout(col)
-        self.workorders.setPlaceholderText("บรรทัดละ 1 รายการ\nWO = WO PN\nเช่น WO-001 = PN-123")
-        vbox = QGroupBox("รายการ dropdown หน้า Verify (Workorder ใช้เป็น Lot ตอน Generate ด้วย)")
+        vbox = QGroupBox("รายการ dropdown หน้า Verify")
         vbox.setLayout(vrow)
 
         # ---- FITS
         self.fits_enabled = QCheckBox("ส่ง FITS (handshake + log) หลัง verify ผ่านในเครื่อง")
         self.fits_model = QLineEdit()
         self.fits_operation = QLineEdit()
+        self.query_operation = QLineEdit()
+        self.pn_query = QLineEdit()
+        self.wo_query = QLineEdit()
         self.fits_params = QPlainTextEdit()
         self.fits_params.setMinimumHeight(130)
         self.fits_params.setPlaceholderText("บรรทัดละ 1 parameter ตามลำดับใน FITS\nชื่อ parameter = ค่า\n"
@@ -194,6 +195,9 @@ class SettingsTab(QWidget):
         fform.addRow(self.fits_enabled)
         fform.addRow("Model", self.fits_model)
         fform.addRow("Operation", self.fits_operation)
+        fform.addRow("Query operation", self.query_operation)
+        fform.addRow("Part No. query", self.pn_query)
+        fform.addRow("Workorder query", self.wo_query)
         fform.addRow("Parameters (log)", self.fits_params)
         fform.addRow("", src_help)
         fform.addRow("ตัวคั่น (fsp)", self.fits_fsp)
@@ -281,12 +285,13 @@ class SettingsTab(QWidget):
         self.encoding.setCurrentText(self.work.txt_encoding)
         self.operators.setPlainText("\n".join(self.work.operators))
         self.shifts.setPlainText("\n".join(self.work.shifts))
-        pn = self.work.workorder_pn
-        self.workorders.setPlainText("\n".join(f"{w} = {pn[w]}" if pn.get(w) else w for w in self.work.workorders))
         fs = self.work.fits
         self.fits_enabled.setChecked(fs.enabled)
         self.fits_model.setText(fs.model)
         self.fits_operation.setText(fs.operation)
+        self.query_operation.setText(fs.query_operation)
+        self.pn_query.setText(fs.pn_query)
+        self.wo_query.setText(fs.wo_query)
         self.fits_params.setPlainText("\n".join(f"{n} = {s}" for n, s in fs.parameters))
         self.fits_fsp.setCurrentText(fs.fsp)
         self.fits_timeout.setValue(int(fs.timeout))
@@ -454,7 +459,8 @@ class SettingsTab(QWidget):
     def _update_fits_env(self) -> None:
         try:
             import fits_client  # noqa: F401
-            wheel = "<span style='color:#15803d'>ติดตั้ง fits_client แล้ว</span>"
+            wheel = ("ติดตั้ง fits_client แล้ว" if hasattr(fits_client.FitsClient, "query_table")
+                     else "กรุณาอัปเดต fits_client ให้รองรับ query_table")
         except ImportError:
             wheel = "<span style='color:#b91c1c'>ยังไม่ได้ติดตั้ง fabrinet_fits_client ใน .venv</span>"
 
@@ -513,16 +519,16 @@ class SettingsTab(QWidget):
         self.work.operators = lines_of(self.operators)
         self.work.shifts = lines_of(self.shifts)
         try:
-            wos = pairs_of(self.workorders, "Workorder")
             params = pairs_of(self.fits_params, "FITS parameters")
         except ValueError as e:
             return error(self, f"บันทึกไม่ได้\n\n{e}")
-        self.work.workorders = [w for w, _ in wos]
-        self.work.workorder_pn = {w: pn for w, pn in wos if pn}
         fs = self.work.fits
         fs.enabled = self.fits_enabled.isChecked()
         fs.model = self.fits_model.text().strip()
         fs.operation = self.fits_operation.text().strip()
+        fs.query_operation = self.query_operation.text().strip()
+        fs.pn_query = self.pn_query.text().strip()
+        fs.wo_query = self.wo_query.text().strip()
         fs.parameters = [[n, s] for n, s in params]
         fs.fsp = self.fits_fsp.currentText()
         fs.timeout = float(self.fits_timeout.value())

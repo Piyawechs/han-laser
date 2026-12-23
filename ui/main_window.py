@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 
 import han_laser as hl
 from store import Store
+from ui.fits_lists import FitsLists, FitsSelection
 from ui.common import ImageLabel, error
 from ui.engineer import LockPage, SetPasswordDialog, UnlockDialog
 from ui.verify_tab import VerifyTab
@@ -40,10 +41,9 @@ class GenerateTab(QWidget):
         self.next_lbl.setFont(f)
         self.next_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
 
-        self.lot = QComboBox()                       # Workorder = Lot (รายการจาก Settings)
-        self.lot.setEditable(True)
-        self.lot.setInsertPolicy(QComboBox.NoInsert)
-        self.lot.lineEdit().setPlaceholderText("เลือก Workorder")
+        self.selection = FitsSelection(self, win.fits_lists)
+        self.part_no = self.selection.part
+        self.lot = self.selection.order
         self.count = QSpinBox()
         self.count.setRange(1, 9999)
         self.count.setValue(100)
@@ -67,6 +67,8 @@ class GenerateTab(QWidget):
         form.addRow("Product", self.product)
         form.addRow("รูปแบบ", self.format_lbl)
         form.addRow("ตัวถัดไป", self.next_lbl)
+        form.addRow("Part No.", self.part_no)
+        form.addRow(self.selection.refresh, self.selection.status)
         form.addRow("Workorder", self.lot)
         form.addRow("จำนวน", self.count)
         form.addRow("จะได้", self.range_lbl)
@@ -105,12 +107,6 @@ class GenerateTab(QWidget):
         idx = self.product.findData(cur)
         self.product.setCurrentIndex(idx if idx >= 0 else 0)
         self.product.blockSignals(False)
-        text = self.lot.currentText()
-        self.lot.blockSignals(True)
-        self.lot.clear()
-        self.lot.addItems(app.workorders)
-        self.lot.setCurrentText(text if text else "")
-        self.lot.blockSignals(False)
         self._product_changed()
 
     def current(self) -> hl.Product:
@@ -151,27 +147,26 @@ class GenerateTab(QWidget):
         except ValueError as e:
             self.range_lbl.setText(f"<span style='color:#d62828'>{e}</span>")
             ok = False
-        lot_ok = bool(self.lot.currentText().strip())
+        lot_ok = bool(self.part_no.currentData() and self.lot.currentData())
         self.gen_btn.setEnabled(ok and lot_ok)
         self.gen_btn.setToolTip("" if lot_ok else "เลือก Workorder ก่อน")
 
     def do_generate(self) -> None:
         app, prod = self.win.app, self.current()
-        lot, n = self.lot.currentText().strip(), self.count.value()
+        part, lot, n = self.part_no.currentData(), self.lot.currentData(), self.count.value()
+        if not part or not lot:
+            return
         try:
             s = hl.preview(app, prod.id, n, store=self.win.store)
         except ValueError as e:
             return error(self, str(e))
         txt = app.abspath(prod.serial_txt)
-        msg = (f"Product: {prod.name}\nWorkorder: {lot}\nจำนวน: {n}\n{s[0]} – {s[-1]}\n\n"
+        msg = (f"Product: {prod.name}\nPart No.: {part}\nWorkorder: {lot}\nจำนวน: {n}\n{s[0]} – {s[-1]}\n\n"
                f"เขียนทับไฟล์:\n{txt}\n(ไฟล์เดิมจะถูกสำรองไว้ใน archive)")
-        if lot not in app.workorders:
-            msg += (f"\n\n⚠ Workorder '{lot}' ไม่อยู่ในรายการ Settings\n"
-                    "หน้า Verify จะเลือก Workorder นี้ไม่ได้ ให้ Engineer เพิ่มในรายการด้วย")
         if QMessageBox.question(self, "ยืนยัน Generate", msg) != QMessageBox.Yes:
             return
         try:
-            b = hl.generate(app, prod.id, n, lot, store=self.win.store)
+            b = hl.generate(app, prod.id, n, lot, part, store=self.win.store)
         except (ValueError, OSError) as e:
             return error(self, f"Generate ไม่สำเร็จ ไม่มีอะไรถูกบันทึก\n\n{e}")
         self.result.setPlainText(
@@ -189,7 +184,7 @@ class GenerateTab(QWidget):
 
 
 class HistoryTab(QWidget):
-    COLS = ["เวลา", "Product", "Workorder", "จำนวน", "ตั้งแต่", "ถึง", "ไฟล์"]
+    COLS = ["เวลา", "Product", "Workorder", "Part No.", "จำนวน", "ตั้งแต่", "ถึง", "ไฟล์"]
 
     def __init__(self, win: "MainWindow"):
         super().__init__()
@@ -244,7 +239,7 @@ class HistoryTab(QWidget):
         self.table.setRowCount(len(rows))
         for r, row in enumerate(rows):
             vals = [row["created_at"].replace("T", " "), names.get(row["product"], row["product"]),
-                    row["lot"], str(row["count"]), row["first_serial"], row["last_serial"], row["txt_path"]]
+                    row["lot"], row["part_no"], str(row["count"]), row["first_serial"], row["last_serial"], row["txt_path"]]
             for c, v in enumerate(vals):
                 item = QTableWidgetItem(v)
                 if c == 0:
@@ -280,6 +275,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("han-laser  ·  Serial generator for Han's Laser Marking")
         self.resize(1100, 680)
 
+        self.fits_lists = FitsLists(self)
         self.verify_tab = VerifyTab(self)
         self.gen_tab = GenerateTab(self)
         self.hist_tab = HistoryTab(self)
@@ -311,6 +307,11 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"config: {self.config_path}   db: {self.store.path}")
         self.reload_all()
         self.lock()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self.fits_lists.epoch:
+            self.fits_lists.reload()
 
     def reload_all(self) -> None:
         self.verify_tab.reload()
@@ -377,6 +378,7 @@ class MainWindow(QMainWindow):
     def config_saved(self, new_app: hl.AppConfig) -> None:
         old_db = self.app.abspath(self.app.db_file)
         self.app = new_app
+        self.fits_lists.reload()
         if self.app.abspath(self.app.db_file) != old_db:
             self.store.close()
             self.store = Store(self.app.abspath(self.app.db_file))

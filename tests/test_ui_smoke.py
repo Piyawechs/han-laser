@@ -29,6 +29,15 @@ class FakeFits:
         self.handshake_ok, self.log_ok, self.log_error = handshake_ok, log_ok, log_error
         self.calls = []
 
+    def query_table(self, model, operation, serial, parameters, fsp):
+        reply = self.R(True, "")
+        reply.rows = [{"part_no": "PN-1"}, {"part_no": "PN-2"}]
+        return reply
+
+    def query(self, model, operation, serial, parameters, fsp):
+        orders = "WO-TEST-001,WO-TEST-002" if serial == "PN-1" else "WO-TEST-003"
+        return self.R(True, "parameter:" + orders)
+
     def handshake(self, model, operation, serial):
         self.calls.append(("handshake", model, operation, serial))
         return self.R(self.handshake_ok, "OK" if self.handshake_ok else "Wrong route")
@@ -55,9 +64,18 @@ class UISmokeTest(unittest.TestCase):
             p["template"] = f"{pid}.hs"
             p["serial_txt"] = f"out/serial_{pid}.txt"
             p["image"] = str(ROOT / p["image"])
+        raw["fits"].update(model="M", pn_query="demo_parts", wo_query="demo_orders")
         (d / "config.json").write_text(json.dumps(raw), encoding="utf-8")
         self.dir = d
         self.win = MainWindow(d / "config.json")
+        self.fake_lists = FakeFits()
+        self.win.fits_factory = mock.Mock(return_value=self.fake_lists)
+        self.win.fits_lists.reload()
+        self.assertFalse(self.win.gen_tab.gen_btn.isEnabled())
+        self._wait_lists()
+        for tab in (self.win.gen_tab, self.win.verify_tab):
+            tab.part_no.setCurrentText("PN-1")
+        self._wait_lists()
         self.patches = [
             mock.patch.object(QMessageBox, "question", return_value=QMessageBox.Yes),
             mock.patch.object(QMessageBox, "information"),
@@ -66,7 +84,48 @@ class UISmokeTest(unittest.TestCase):
         for p in self.patches:
             p.start()
 
+    def _wait_lists(self):
+        from PySide6.QtCore import QThreadPool
+        for _ in range(3):
+            self.assertTrue(QThreadPool.globalInstance().waitForDone(5000))
+            self.qapp.processEvents()
+
+    def test_lists_refresh_and_selection(self):
+        g, v = self.win.gen_tab, self.win.verify_tab
+        self.assertFalse(g.lot.isEditable() or v.part_no.isEditable())
+        g.lot.setCurrentText("WO-TEST-002")
+        self.assertTrue(g.gen_btn.isEnabled())
+        g.part_no.setCurrentText("PN-2")
+        self.assertFalse(g.gen_btn.isEnabled())
+        self._wait_lists()
+        self.assertEqual(g.lot.itemData(1), "WO-TEST-003")
+        self.assertEqual(v.workorder.itemData(1), "WO-TEST-001")
+        g.part_no.setCurrentText("PN-1")
+        self.assertEqual(g.lot.currentData(), "WO-TEST-002")
+        self.assertEqual(self.win.fits_factory.call_args_list, [mock.call(False)] * 3)
+        g.selection.refresh.click()
+        self.assertFalse(g.gen_btn.isEnabled())
+        self._wait_lists()
+        self.assertTrue(g.gen_btn.isEnabled())
+
+    def test_query_failure_clears_selection(self):
+        g = self.win.gen_tab
+        g.lot.setCurrentText("WO-TEST-001")
+        self.fake_lists.query_table = mock.Mock(side_effect=OSError("offline"))
+        lists = self.win.fits_lists
+        epoch = lists.epoch
+        lists.reload()
+        self._wait_lists()
+        lists._done(epoch, None, mock.Mock(ok=True, items=["stale"]))
+        self.assertEqual(g.part_no.count(), 0)
+        self.assertIn("offline", g.selection.status.text())
+        self.assertFalse(g.gen_btn.isEnabled())
+        self.win.app.fits.pn_query = ""
+        lists.reload()
+        self.assertIn("ยังไม่ตั้งค่า", g.selection.status.text())
+
     def tearDown(self):
+        self._wait_lists()
         for p in self.patches:
             p.stop()
         self.win.close()
@@ -88,16 +147,19 @@ class UISmokeTest(unittest.TestCase):
         h = self.win.hist_tab
         self.assertEqual(h.table.rowCount(), 1)
         self.assertEqual(h.table.item(0, 2).text(), "WO-TEST-001")
+        self.assertEqual(h.table.item(0, 3).text(), "PN-1")
         # จำ product ล่าสุด
         self.assertEqual(json.loads((self.dir / "config.json").read_text())["last_product"], "lid")
 
     def test_settings_save_roundtrip(self):
         s = self.win.settings_tab
         s.list.setCurrentRow(list(self.win.app.products).index("lid"))
+        s.pn_query.setText("demo_updated")
         s.ppp.setText("LID")
         self.assertIn("LID", s.example.text())
         s.save()
         raw = json.loads((self.dir / "config.json").read_text())
+        self.assertEqual(raw["fits"]["pn_query"], "demo_updated")
         self.assertEqual(raw["products"]["lid"]["part_code"], "LID")
         self.assertEqual(self.win.app.products["lid"].part_code, "LID")
         g = self.win.gen_tab
@@ -146,7 +208,7 @@ class UISmokeTest(unittest.TestCase):
 
     def _verify_some(self):
         import han_laser as hl
-        hl.generate(self.win.app, "ceramic_box", 3, "WO-TEST-001", store=self.win.store)
+        hl.generate(self.win.app, "ceramic_box", 3, "WO-TEST-001", "PN-1", store=self.win.store)
         v = self.win.verify_tab
         v.reload()
         v.en.setCurrentIndex(v.en.findData("EN001"))
@@ -185,10 +247,9 @@ class UISmokeTest(unittest.TestCase):
         app.fits = hl.FitsSettings(enabled=True, model="M", operation="OP",
                                    parameters=[["SN", "serial"], ["WO", "workorder"], ["PN", "wo_pn"],
                                                ["IQR", "iqr"], ["Result", "result"], ["FC", "failure_code"]])
-        app.workorder_pn = {"WO-TEST-001": "PN-1"}
         self.calls = []
         self.win.fits_factory = lambda test: (self.calls.append(("client", test)), fake)[1]
-        hl.generate(app, "ceramic_box", 3, "WO-TEST-001", store=self.win.store)
+        hl.generate(app, "ceramic_box", 3, "WO-TEST-001", "PN-1", store=self.win.store)
         v = self.win.verify_tab
         v.reload()
         for combo, val in ((v.en, "EN001"), (v.shift, "A"), (v.workorder, "WO-TEST-001"),
@@ -333,7 +394,7 @@ class UISmokeTest(unittest.TestCase):
     def test_camera_mode_verifies_once_per_piece(self):
         import han_laser as hl
         Fake = self._camera_tab()
-        hl.generate(self.win.app, "ceramic_box", 3, "WO-TEST-001", store=self.win.store)
+        hl.generate(self.win.app, "ceramic_box", 3, "WO-TEST-001", "PN-1", store=self.win.store)
         v = self.win.verify_tab
         v.reload()
         v.src_cam.setChecked(True)

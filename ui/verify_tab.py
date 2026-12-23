@@ -10,13 +10,14 @@ from PySide6.QtWidgets import (
 )
 
 import han_laser as hl
+from ui.fits_lists import FitsSelection
 from ui.camera import PREVIEW_WIDTH, CameraWorker, CodeGate
 from ui.common import error
 
 PLACEHOLDER = "— เลือก —"
 GREEN, RED, GREY, BLUE, ORANGE = "#15803d", "#b91c1c", "#6b7280", "#1d4ed8", "#c2410c"
 REASON_TH = {
-    "": "", "NOT_FOUND": "ไม่พบในระบบ", "WRONG_WORKORDER": "ผิด Workorder", "DUPLICATE": "ซ้ำ",
+    "": "", "NOT_FOUND": "ไม่พบในระบบ", "WRONG_PART_NO": "ผิด Part No.", "WRONG_WORKORDER": "ผิด Workorder", "DUPLICATE": "ซ้ำ",
     "TEST_SERIAL": "SN _test (Operator)", "FITS_HANDSHAKE": "FITS handshake ไม่ผ่าน",
     "FITS_LOG": "FITS log ไม่ผ่าน", "FITS_ERROR": "ติดต่อ FITS ไม่ได้",
 }
@@ -80,23 +81,27 @@ class VerifyTab(QWidget):
         # ---- เลือก EN / Shift / Workorder / iQR
         self.en = QComboBox()
         self.shift = QComboBox()
-        self.workorder = QComboBox()
+        self.fits_selection = FitsSelection(self, win.fits_lists)
+        self.part_no = self.fits_selection.part
+        self.workorder = self.fits_selection.order
         self.iqr = QComboBox()
-        for c in (self.en, self.shift, self.workorder, self.iqr):
+        for c in (self.en, self.shift, self.part_no, self.workorder, self.iqr):
             c.setMinimumWidth(160)
             c.setMinimumHeight(32)
             c.setFont(big_font(12, False))
         sel = QGridLayout()
         for i, (label, w) in enumerate((("EN", self.en), ("Shift", self.shift),
-                                        ("Workorder", self.workorder), ("iQR code", self.iqr))):
+                                        ("Part No.", self.part_no), ("Workorder", self.workorder), ("iQR code", self.iqr))):
             lbl = QLabel(label)
             lbl.setFont(big_font(12))
             sel.addWidget(lbl, i // 2, (i % 2) * 2)
             sel.addWidget(w, i // 2, (i % 2) * 2 + 1)
         mlbl = QLabel("โหมด")
         mlbl.setFont(big_font(12))
-        sel.addWidget(mlbl, 2, 0)
-        sel.addWidget(self.mode, 2, 1)
+        sel.addWidget(mlbl, 2, 2)
+        sel.addWidget(self.mode, 2, 3)
+        sel.addWidget(self.fits_selection.refresh, 3, 0)
+        sel.addWidget(self.fits_selection.status, 3, 1, 1, 3)
         sel.setColumnStretch(1, 1)
         sel.setColumnStretch(3, 1)
 
@@ -219,7 +224,7 @@ class VerifyTab(QWidget):
         lay.addWidget(hint)
         lay.addWidget(self.table, 1)
 
-        for c in (self.en, self.shift, self.workorder, self.iqr):
+        for c in (self.en, self.shift, self.part_no, self.workorder, self.iqr):
             c.currentIndexChanged.connect(self._selection_changed)
         self.mode.currentIndexChanged.connect(self._mode_changed)
         self.src_cam.toggled.connect(self._source_changed)
@@ -233,7 +238,7 @@ class VerifyTab(QWidget):
     def reload(self) -> None:
         app = self.win.app
         for combo, items in ((self.en, app.operators), (self.shift, app.shifts),
-                             (self.workorder, app.workorders), (self.iqr, app.iqr_codes)):
+                             (self.iqr, app.iqr_codes)):
             cur = combo.currentData()
             combo.blockSignals(True)
             combo.clear()
@@ -276,8 +281,8 @@ class VerifyTab(QWidget):
         self.banner.setVisible(self.test_mode)
         self._selection_changed()
 
-    def selection(self) -> tuple[str | None, str | None, str | None, str | None]:
-        return (self.en.currentData(), self.shift.currentData(), self.workorder.currentData(),
+    def selection(self) -> tuple[str | None, ...]:
+        return (self.en.currentData(), self.shift.currentData(), self.part_no.currentData(), self.workorder.currentData(),
                 self.iqr.currentData())
 
     def ready(self) -> bool:
@@ -301,11 +306,11 @@ class VerifyTab(QWidget):
                 self.scan_hint.setText(f"สแกนแล้วระบบตรวจทันที {fits}")
             self.focus_scan()
         else:
-            missing = [n for n, v in zip(("EN", "Shift", "Workorder", "iQR code"), self.selection()) if not v]
+            missing = [n for n, v in zip(("EN", "Shift", "Part No.", "Workorder", "iQR code"), self.selection()) if not v]
             self.scan.setPlaceholderText("เลือก " + ", ".join(missing) + " ก่อน")
             app = self.win.app
-            if not (app.operators and app.workorders and app.iqr_codes):
-                self.scan_hint.setText("ยังไม่มีรายการ EN / Workorder / iQR code ให้ Engineer เพิ่มในหน้า Settings")
+            if not (app.operators and app.iqr_codes):
+                self.scan_hint.setText("ยังไม่มีรายการ EN / iQR code ให้ Engineer เพิ่มในหน้า Settings")
             else:
                 self.scan_hint.setText("")
         self.refresh()
@@ -450,7 +455,7 @@ class VerifyTab(QWidget):
             self.scan.clear()
         if self.busy or not self.ready() or not raw.strip():
             return self.focus_scan()
-        en, shift, wo, iqr = self.selection()
+        en, shift, part, wo, iqr = self.selection()
         app, test = self.win.app, self.test_mode
         client = None
         if app.fits.enabled:
@@ -460,7 +465,7 @@ class VerifyTab(QWidget):
                 self._show_final(False, hl.normalize_code(raw), str(e), test)
                 return self.focus_scan()
         try:
-            r = hl.verify(self.win.store, raw, en, shift, wo, iqr=iqr, test=test, pending=client is not None)
+            r = hl.verify(self.win.store, raw, en, shift, wo, part, iqr=iqr, test=test, pending=client is not None)
         except (ValueError, OSError) as e:
             error(self, f"บันทึกผลไม่ได้\n\n{e}")
             return self.focus_scan()
@@ -474,7 +479,7 @@ class VerifyTab(QWidget):
         store, app = self.win.store, self.win.app
         row = store.verification(vid)
         try:
-            names, values = hl.fits_log_values(app, hl.fits_context(row))
+            names, values = hl.fits_log_values(app, hl.fits_context(store, row))
         except hl.FitsSetupError as e:
             out = hl.FitsOutcome(False, row["fits_handshake"], "", str(e), "FITS_ERROR")
             return self._fits_done(vid, out)
