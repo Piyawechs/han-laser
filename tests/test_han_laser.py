@@ -235,6 +235,11 @@ class ConfigTest(Base):
         with self.assertRaises(ValueError):
             p.validate()                                      # ต้องยาว 3 ตัว
 
+    def test_sample_reply_shapes_parse(self):
+        # รูปแบบตอบกลับจริงของ FITS (ข้อมูลสังเคราะห์): รายการไม่มี ':' ต้องไม่หาย
+        self.assertEqual(hl.parse_workorders("parameter:WO-A,WO-B,WO-C#1"), ["WO-A", "WO-B", "WO-C#1"])
+        self.assertEqual(hl.parse_part_numbers([{"part_no": " PN-1 "}, {"part_no": "PN-1"}, {"part_no": ""}]), ["PN-1"])
+
     def test_old_prefix_config_rejected_clearly(self):
         with self.assertRaises(ValueError) as cm:
             self.write_cfg({"products": {"x": {**product("x", "X"), "prefix": "X"}}})

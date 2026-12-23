@@ -108,6 +108,18 @@ class UISmokeTest(unittest.TestCase):
         self._wait_lists()
         self.assertTrue(g.gen_btn.isEnabled())
 
+    def test_late_workorder_reply_for_other_part_ignored(self):
+        g = self.win.gen_tab
+        self._wait_lists()
+        g.part_no.setCurrentText("PN-1")
+        self._wait_lists()
+        g.part_no.setCurrentText("PN-2")
+        self.assertEqual(g.lot.count(), 0)
+        self.assertFalse(g.gen_btn.isEnabled())
+        self.win.fits_lists.workorders_loaded.emit("PN-1", ["LATE-WO"])   # ตอบช้าของ Part No. เดิม
+        self.assertNotIn("LATE-WO", [g.lot.itemData(i) for i in range(g.lot.count())])
+        self.assertFalse(g.gen_btn.isEnabled())
+
     def test_query_failure_clears_selection(self):
         g = self.win.gen_tab
         g.lot.setCurrentText("WO-TEST-001")
