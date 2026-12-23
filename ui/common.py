@@ -3,9 +3,22 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QLocale, Qt
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import QLabel, QMessageBox, QSizePolicy, QWidget
+from PySide6.QtWidgets import QLabel, QMessageBox, QSizePolicy, QSpinBox, QWidget
+
+
+ARABIC_LOCALE = QLocale(QLocale.English, QLocale.UnitedStates)
+
+
+class ArabicSpinBox(QSpinBox):
+    """QSpinBox ที่แสดงเลขอารบิก 0-9 เสมอ (Windows ภาษาไทยจะแสดงเลขไทยถ้าไม่ตั้ง locale)"""
+
+    def __init__(self, *args, **kw):
+        super().__init__(*args, **kw)
+        loc = QLocale(ARABIC_LOCALE)
+        loc.setNumberOptions(QLocale.OmitGroupSeparator)
+        self.setLocale(loc)
 
 
 def error(parent: QWidget, msg: str, title: str = "ผิดพลาด") -> None:

@@ -3,18 +3,18 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QLocale, Qt, Signal
 from PySide6.QtGui import QFont, QGuiApplication
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGroupBox, QHBoxLayout,
-    QHeaderView, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QStackedWidget,
+    QHeaderView, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QStackedWidget,
     QTableWidget, QTableWidgetItem, QTabWidget, QVBoxLayout, QWidget,
 )
 
 import han_laser as hl
 from store import Store
 from ui.fits_lists import FitsLists, FitsSelection
-from ui.common import ImageLabel, error
+from ui.common import ARABIC_LOCALE, ArabicSpinBox, ImageLabel, error
 from ui.engineer import LockPage, SetPasswordDialog, UnlockDialog
 from ui.verify_tab import VerifyTab
 from ui.settings_tab import SettingsTab
@@ -44,7 +44,7 @@ class GenerateTab(QWidget):
         self.selection = FitsSelection(self, win.fits_lists)
         self.part_no = self.selection.part
         self.lot = self.selection.order
-        self.count = QSpinBox()
+        self.count = ArabicSpinBox()
         self.count.setRange(1, 9999)
         self.count.setValue(100)
         self.range_lbl = QLabel()
@@ -267,6 +267,7 @@ class HistoryTab(QWidget):
 class MainWindow(QMainWindow):
     def __init__(self, config_path: Path):
         super().__init__()
+        QLocale.setDefault(ARABIC_LOCALE)          # เลขอารบิกทั้งโปรแกรม ไม่ใช้เลขไทย
         self.config_path = Path(config_path)
         self.app = hl.AppConfig.load(self.config_path)
         self.store = Store(self.app.abspath(self.app.db_file))

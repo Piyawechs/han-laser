@@ -108,6 +108,19 @@ class UISmokeTest(unittest.TestCase):
         self._wait_lists()
         self.assertTrue(g.gen_btn.isEnabled())
 
+    def test_numbers_are_arabic_digits_under_thai_locale(self):
+        from PySide6.QtCore import QLocale
+        QLocale.setDefault(QLocale(QLocale.Thai, QLocale.Thailand))
+        self.addCleanup(QLocale.setDefault, QLocale(QLocale.English, QLocale.UnitedStates))
+        from ui.common import ArabicSpinBox
+        box = ArabicSpinBox()
+        box.setRange(0, 99999)
+        box.setValue(12345)
+        self.assertEqual(box.text(), "12345")
+        for spin in (self.win.gen_tab.count, self.win.settings_tab.fits_timeout,
+                     self.win.settings_tab.seq_start, self.win.settings_tab.seq_max):
+            self.assertTrue(spin.cleanText().isascii() and spin.cleanText().isdigit(), spin.text())
+
     def test_late_workorder_reply_for_other_part_ignored(self):
         g = self.win.gen_tab
         self._wait_lists()

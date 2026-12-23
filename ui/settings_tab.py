@@ -8,12 +8,12 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
-    QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox,
+    QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
     QTabWidget, QVBoxLayout, QWidget,
 )
 
 import han_laser as hl
-from ui.common import ImageLabel, error, rel_or_abs
+from ui.common import ArabicSpinBox, ImageLabel, error, rel_or_abs
 
 
 def pairs_of(edit: QPlainTextEdit, what: str) -> list[tuple[str, str]]:
@@ -112,9 +112,9 @@ class SettingsTab(QWidget):
         )
         self.reset = QComboBox()
         self.reset.addItems(list(hl.PERIOD_FORMATS))
-        self.seq_start = QSpinBox()
+        self.seq_start = ArabicSpinBox()
         self.seq_start.setRange(0, 10**9)
-        self.seq_max = QSpinBox()
+        self.seq_max = ArabicSpinBox()
         self.seq_max.setRange(1, 10**9)
         self.example = QLabel()
         self.template = PathEdit(base, "Han's template (*.hs);;All files (*)")
@@ -183,7 +183,7 @@ class SettingsTab(QWidget):
                                             "เช่น  Serial = serial")
         self.fits_fsp = QComboBox()
         self.fits_fsp.addItems([",", ";", ":", "|"])
-        self.fits_timeout = QSpinBox()
+        self.fits_timeout = ArabicSpinBox()
         self.fits_timeout.setRange(1, 120)
         self.fits_timeout.setSuffix(" วินาที")
         src_help = QLabel("ค่าที่ใช้ได้: " + ", ".join(f"<b>{k}</b> ({v})" for k, v in hl.FITS_SOURCES.items()))
