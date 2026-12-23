@@ -46,6 +46,7 @@
       "template": "C:/Users/Administrator/Desktop/Back up/test2.hs",
       "serial_txt": "serial/serial_ceramic_box.txt",
       "marking_exe": "",
+      "launch_mode": "explorer",
       "launch_args": ["{template}"],
       "image": "images/ceramic_box.png"
     },
@@ -62,6 +63,7 @@
       "template": "C:/Users/Administrator/Desktop/Back up/lid.hs",
       "serial_txt": "serial/serial_lid.txt",
       "marking_exe": "",
+      "launch_mode": "explorer",
       "launch_args": ["{template}"],
       "image": "images/lid.png"
     }

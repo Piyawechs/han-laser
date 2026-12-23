@@ -26,7 +26,7 @@ python -m venv .venv
 | **Verify** (หน้าแรก) | เลือก EN, Shift, Part No., Workorder, iQR code → สแกน code ของชิ้นที่มาร์กแล้ว (เครื่องสแกน USB หรือกล้อง Dino-Lite) → ขึ้น **PASS** (เขียว) หรือ **FAIL** (แดง) และบันทึกทุกครั้ง |
 | **Generate** | เลือก product → ดูรูปตำแหน่งมาร์กและ serial ตัวถัดไป → เลือก Part No. และ Workorder จาก FITS แล้วกรอกจำนวน → **Generate serial** (มีหน้ายืนยันก่อน) → **เปิด template** |
 | **History** | ดูชุดที่สร้างไปแล้ว กรองตาม product หรือ lot ได้ ดับเบิลคลิกแถวเพื่อดูหรือ copy serial ทั้งชุด |
-| **Settings** (Engineer mode) | แก้ชื่อ, รหัส AAA/FFF/PPP, รูปแบบ, path ของ template / .txt / รูป และเพิ่มหรือลบ product แล้วกด **บันทึก** |
+| **Settings** (Engineer mode) | แก้ชื่อ, รหัส AAA/FFF/PPP, รูปแบบ, path ของ template / .txt / รูป, วิธีเปิด template และเพิ่มหรือลบ product แล้วกด **บันทึก** |
 
 ### Verify (ตรวจหลังมาร์ก)
 - เครื่องสแกน USB ทำงานเหมือนคีย์บอร์ด สแกนแล้วกด Enter ให้เอง โปรแกรมจะตรวจทันทีและล้างช่องรอสแกนตัวถัดไป
@@ -177,3 +177,9 @@ python -m unittest discover -s tests -v       # เทสต์ UI จะถู�
 2. คัดลอกทั้งโฟลเดอร์ไปยังตำแหน่งที่เขียนไฟล์ได้บนเครื่องใช้งาน หากดาวน์โหลด ZIP ให้คลิกขวา → Properties → เลือก Unblock (ถ้ามี) → Apply ก่อนแตกไฟล์
 3. คัดลอก `.env.example` เป็น `.env` ข้าง `HanLaser.exe` แล้วกรอกค่า FITS ของเครื่อง เมื่อเปิดครั้งแรก โปรแกรมจะสร้าง `config.json` จาก `config.example.json` โดยเก็บข้อมูลใน `data/` เลขลำดับใน `serial/` และรูปตำแหน่งมาร์กใน `images/` ข้าง exe
 4. เมื่ออัปเดต ให้ปิดโปรแกรม สำรองโฟลเดอร์เดิม แล้วนำ `config.json`, `.env`, `data/`, `serial/` และรูปที่ปรับเองใน `images/` ไปไว้ในโฟลเดอร์รุ่นใหม่ก่อนเปิดใช้งาน
+
+## วิธีเปิด template (`launch_mode`)
+
+ค่าเริ่มต้นคือ `explorer` ปุ่ม **เปิด template** สั่ง `explorer.exe "<path template>"` ซึ่งให้ผลเหมือนกด Win+R แล้ววาง path หรือดับเบิลคลิกไฟล์ `.hs` (ใช้ environment และ working directory ของ Explorer)
+
+ถ้าเครื่องไหนต้องเปิด HLM.exe ตรง ๆ ให้เลือก "เปิด HLM.exe ตรง ๆ" ในหน้า Settings (`launch_mode: "direct"`) แล้วใส่ path ของ HLM.exe ในช่อง "โปรแกรมมาร์ก" (ถ้าเว้นว่าง จะใช้โปรแกรมที่ Windows ผูกกับ `.hs`) โดยบน Windows รุ่นที่ทดสอบ วิธีนี้ทำให้ HLM.exe ปิดตัวเองหลังเปิด จึงไม่แนะนำ

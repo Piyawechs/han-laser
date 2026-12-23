@@ -60,6 +60,7 @@ class Product:
     seq_max: int = 99999
     marking_exe: str = ""             # ว่าง = เปิด .hs ด้วยโปรแกรมที่ Windows ผูกไว้
     launch_args: list = field(default_factory=lambda: ["{template}"])
+    launch_mode: str = "explorer"     # "explorer" = สั่งผ่าน Explorer (เหมือน Win+R) | "direct" = เปิด HLM.exe ตรง ๆ
     image: str = ""                   # รูปตัวอย่างตำแหน่งที่มาร์ก
 
     def validate(self) -> None:
@@ -68,6 +69,8 @@ class Product:
             raise ValueError(f"{p}: id ใช้ได้แค่ a-z 0-9 _")
         if not self.name.strip():
             raise ValueError(f"{p}: ต้องมีชื่อ")
+        if self.launch_mode not in ("explorer", "direct"):
+            raise ValueError(f"{p}: launch_mode ต้องเป็น explorer หรือ direct")
         if self.seq_reset not in PERIOD_FORMATS:
             raise ValueError(f"{p}: seq_reset ต้องเป็นหนึ่งใน {list(PERIOD_FORMATS)}")
         if not (0 <= self.seq_start <= self.seq_max):
@@ -736,26 +739,36 @@ def retry_check(store: Store, vid: int):
     return row, row["fits_handshake"] == "OK"
 
 
+LAUNCH_MODES = ("explorer", "direct")
+
+
 def launch(app: AppConfig, product_id: str | None = None) -> str:
     """เปิด template ของ product คืนค่าข้อความบอกว่าเปิดด้วยอะไร
 
-    เปิด HLM.exe ตรง ๆ โดยให้ working directory เป็นโฟลเดอร์ของ HLM.exe
-    (ถ้าเปิดจากโฟลเดอร์อื่น HLM.exe crash ตอนโหลด template)
+    launch_mode "explorer" (ค่าเริ่มต้น): สั่ง explorer.exe "<template>" ให้ Windows เปิดแบบเดียวกับ
+    Win+R / ดับเบิลคลิก (environment และ working directory ของ Explorer) เพราะการเปิด HLM.exe ตรง ๆ
+    จากโปรแกรมนี้ทำให้ HLM.exe ปิดตัวเอง
+    launch_mode "direct": เปิด HLM.exe ตรง ๆ โดยให้ working directory เป็นโฟลเดอร์ของ HLM.exe
     """
     prod = app.product(product_id)
+    if prod.launch_mode not in LAUNCH_MODES:
+        raise ValueError(f"launch_mode ต้องเป็น {' หรือ '.join(LAUNCH_MODES)}")
     template = app.abspath(prod.template).resolve()
     if not template.exists():
         raise FileNotFoundError(f"ไม่พบ template: {template}")
     exe_s = prod.marking_exe or associated_exe(template.suffix)
-    if not exe_s:
+    if prod.launch_mode == "direct" and not exe_s:
         raise OSError(f"ไม่รู้ว่าจะเปิด {template.suffix} ด้วยโปรแกรมอะไร "
                       f"ใส่ path ของ HLM.exe ในช่อง 'โปรแกรมมาร์ก' หน้า Settings")
-    exe = Path(exe_s)
-    if not exe.exists():
+    exe = Path(exe_s) if exe_s else None
+    if prod.launch_mode == "direct" and not exe.exists():
         raise FileNotFoundError(f"ไม่พบโปรแกรมมาร์ก: {exe}")
-    if is_running(exe.name):
+    if exe is not None and is_running(exe.name):
         raise OSError(f"{exe.name} เปิดอยู่แล้ว\n"
                       f"ให้เปิด template จากเมนู File > Open ในโปรแกรมที่เปิดอยู่ หรือปิดโปรแกรมก่อนแล้วกดใหม่")
+    if prod.launch_mode == "explorer":
+        subprocess.Popen(["explorer.exe", str(template)])
+        return "explorer.exe"
     txt = app.abspath(prod.serial_txt).resolve()
     args = [a.format(template=template, serial_txt=txt) for a in prod.launch_args]
     subprocess.Popen([str(exe), *args], cwd=str(exe.parent))

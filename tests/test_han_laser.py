@@ -138,7 +138,28 @@ class LaunchTest(Base):
         self.exe.parent.mkdir()
         self.exe.write_text("x")
 
-    def test_uses_associated_exe_with_exe_folder_as_cwd(self):
+    def test_default_opens_through_explorer(self):
+        with mock.patch.object(hl, "associated_exe", return_value=str(self.exe)), \
+             mock.patch.object(hl, "is_running", return_value=False), \
+             mock.patch.object(hl.subprocess, "Popen") as popen:
+            hl.launch(self.app, "ceramic_box")
+        args, kw = popen.call_args
+        self.assertEqual(args[0], ["explorer.exe", str((self.dir / "ceramic_box.hs").resolve())])
+        self.assertNotIn("cwd", kw)
+
+    def test_explorer_mode_works_without_known_exe(self):
+        with mock.patch.object(hl, "associated_exe", return_value=None), \
+             mock.patch.object(hl.subprocess, "Popen") as popen:
+            hl.launch(self.app, "ceramic_box")
+        popen.assert_called_once()
+
+    def test_bad_launch_mode(self):
+        self.app.products["ceramic_box"].launch_mode = "x"
+        with self.assertRaises(ValueError):
+            hl.launch(self.app, "ceramic_box")
+
+    def test_direct_uses_associated_exe_with_exe_folder_as_cwd(self):
+        self.app.products["ceramic_box"].launch_mode = "direct"
         with mock.patch.object(hl, "associated_exe", return_value=str(self.exe)), \
              mock.patch.object(hl, "is_running", return_value=False), \
              mock.patch.object(hl.subprocess, "Popen") as popen:
@@ -155,7 +176,8 @@ class LaunchTest(Base):
                 hl.launch(self.app, "ceramic_box")
         popen.assert_not_called()
 
-    def test_no_exe_found(self):
+    def test_direct_no_exe_found(self):
+        self.app.products["ceramic_box"].launch_mode = "direct"
         with mock.patch.object(hl, "associated_exe", return_value=None):
             with self.assertRaises(OSError):
                 hl.launch(self.app, "ceramic_box")
