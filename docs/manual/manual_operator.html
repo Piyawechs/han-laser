@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>han-laser – คู่มือ Operator</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<section class="cover">
+  <div class="band"></div><div class="stripe"></div><div class="lower"></div>
+  <div class="brand">HAN-LASER · MARKING &amp; VERIFICATION</div>
+  <img class="icon" src="../../assets/han-laser.png" alt="">
+  <h1>คู่มือการใช้งาน<br>สำหรับ Operator</h1>
+  <div class="sub">สร้าง Serial · มาร์กเลเซอร์ · ตรวจ PASS / FAIL · ส่งผลเข้า FITS</div>
+  <div class="meta"><table>
+    <tr><td class="k">เวอร์ชันโปรแกรม</td><td>1.0.0</td></tr>
+    <tr><td class="k">เวอร์ชันคู่มือ</td><td>1.0 (24 ธันวาคม 2026)</td></tr>
+    <tr><td class="k">ผลิตภัณฑ์</td><td>Ceramic Box · Lid</td></tr>
+    <tr><td class="k">เครื่องมาร์ก</td><td>Han's Laser Marking Control Software V4.0.1</td></tr>
+  </table></div>
+  <div class="for"><b>คู่มือเล่มนี้สำหรับ:</b> พนักงานหน้าเครื่อง (Operator) ที่ใช้งานประจำวัน<br>
+  การตั้งค่าโปรแกรมอยู่ในคู่มือสำหรับ Engineer ซึ่งต้องใช้รหัสผ่าน</div>
+</section>
+
+<h1 class="first"><span class="no">1</span>ภาพรวม</h1>
+<p>โปรแกรม <b>han-laser</b> ทำหน้าที่ 2 อย่างที่หน้าเครื่องมาร์ก คือ <b>สร้างเลข Serial</b> ให้โปรแกรม Han's นำไปมาร์กลงชิ้นงาน และ <b>ตรวจสอบชิ้นงานหลังมาร์ก</b> ว่าเลขที่อ่านได้ถูกต้อง ไม่ซ้ำ และส่งผลเข้าระบบ FITS</p>
+
+<table class="flow"><tr>
+  <td class="cell"><b>1. Generate</b><br>สร้างเลข Serial</td><td class="arrow">▶</td>
+  <td class="cell"><b>2. Han's</b><br>มาร์กลงชิ้นงาน</td><td class="arrow">▶</td>
+  <td class="cell"><b>3. Verify</b><br>สแกนตรวจ PASS/FAIL</td><td class="arrow">▶</td>
+  <td class="cell o"><b>4. FITS</b><br>ส่งผลอัตโนมัติ</td>
+</tr></table>
+
+<h2>หน้าต่างโปรแกรม มี 4 แท็บ</h2>
+<table>
+<tr><th style="width:24%">แท็บ</th><th>ใช้ทำอะไร</th><th style="width:20%">Operator ใช้ไหม</th></tr>
+<tr><td><b>Verify</b></td><td>สแกนชิ้นงานที่มาร์กแล้ว ดูผล PASS / FAIL (หน้าแรกที่เปิดมา)</td><td class="ok">ใช้ทุกวัน</td></tr>
+<tr><td><b>Generate</b></td><td>สร้างเลข Serial ชุดใหม่ และกดเปิด template ใน Han's</td><td class="ok">ใช้ทุกชุด</td></tr>
+<tr><td><b>History</b></td><td>ดูชุดที่สร้างไปแล้ว คัดลอกเลข Serial</td><td>ใช้เมื่อต้องการดู</td></tr>
+<tr><td><b>Settings</b></td><td>ตั้งค่าโปรแกรม ล็อกด้วยรหัสผ่าน</td><td class="bad">ไม่ต้องเข้า (Engineer เท่านั้น)</td></tr>
+</table>
+
+<div class="box tip"><span class="t">คำศัพท์ที่ใช้ในคู่มือ</span>
+<b>EN</b> = รหัสพนักงาน · <b>Shift</b> = กะการทำงาน · <b>Part No.</b> = รหัสชิ้นส่วน (ดึงจาก FITS) ·
+<b>Workorder</b> = ใบสั่งผลิต / Lot ของชุดที่ทำอยู่ · <b>iQR code</b> = รหัส iQR ที่ใช้กับชุดนี้ ·
+<b>Serial</b> = เลขประจำชิ้นงาน 18 ตัวอักษร ที่มาร์กลงบนชิ้นงาน</div>
+
+<h1 style="page-break-before:auto;margin-top:9mm"><span class="no">2</span>ก่อนเริ่มงาน (ทุกกะ)</h1>
+<p>ตรวจรายการต่อไปนี้ให้ครบก่อนเริ่มมาร์ก ใช้เวลาไม่ถึง 1 นาที</p>
+<ol class="steps">
+<li><b>เปิดโปรแกรม</b> ดับเบิลคลิกไอคอน <b>HanLaser</b> (หรือ <code>start_ui.bat</code>) จะเห็นหน้า <b>Verify</b></li>
+<li><b>ตรวจว่าเชื่อมต่อ FITS ได้</b> กดปุ่ม <span class="btn">Refresh FITS</span> แล้วดูว่ารายการ Part No. และ Workorder ขึ้นมาให้เลือก ถ้าขึ้นข้อความสีแดง แปลว่าเชื่อมต่อ FITS ไม่ได้ (ดูหัวข้อ 7)</li>
+<li><b>ปิดโปรแกรมกล้อง DinoCapture2</b> ถ้าใช้กล้อง Dino-Lite อ่านรหัส เพราะกล้องใช้ได้ทีละโปรแกรม</li>
+<li><b>เตรียมชิ้นงาน</b> ให้ตรงกับ Product และ Part No. ของชุดที่จะทำ</li>
+</ol>
+
+<div class="box warn"><span class="t">ถ้าเชื่อมต่อ FITS ไม่ได้</span>
+โปรแกรมจะ <b>ไม่ยอมสร้าง Serial</b> และ <b>ไม่ยอมตรวจ</b> จนกว่าจะโหลดรายการจาก FITS ได้ นี่เป็นการป้องกันไม่ให้ใช้ Workorder ผิด แจ้ง Engineer หรือตรวจสายเครือข่าย แล้วกด Refresh FITS ใหม่</div>
+
+<h1><span class="no">3</span>สร้าง Serial และมาร์ก</h1>
+<p>ทำทุกครั้งที่เริ่มชุดงานใหม่ ที่แท็บ <b>Generate</b></p>
+
+<figure><img src="img/02_generate_empty.png" alt=""><figcaption>รูปที่ 1  หน้า Generate (ภาพจำลองรูปชิ้นงาน ขึ้นกับรูปที่ Engineer ตั้งไว้)</figcaption></figure>
+<p class="legend"><span class="n">1</span>Product &nbsp; <span class="n">2</span>Part No. &nbsp; <span class="n">3</span>Workorder &nbsp; <span class="n">4</span>จำนวน &nbsp; <span class="n">5</span>Generate serial &nbsp; <span class="n">6</span>เปิด template</p>
+
+<ol class="steps">
+<li>เลือก <b>Product</b> (Ceramic Box หรือ Lid) รูปด้านซ้ายจะบอกตำแหน่งที่ต้องมาร์ก</li>
+<li>เลือก <b>Part No.</b> แล้วเลือก <b>Workorder</b> ของชุดนี้ (รายการ Workorder จะเปลี่ยนตาม Part No.)</li>
+<li>ใส่ <b>จำนวน</b> ชิ้นที่จะมาร์ก ช่อง "จะได้" แสดงเลข Serial ตัวแรกถึงตัวสุดท้าย <b>จดหรือจำตัวแรกไว้</b></li>
+<li>กด <span class="btn">Generate serial</span> หน้าต่างยืนยันจะบอก Product, Part No., Workorder, จำนวน และช่วง Serial ตรวจให้ถูกแล้วกดยืนยัน</li>
+<li>กด <span class="btn">เปิด template (.hs)</span> โปรแกรม Han's จะเปิด template ของ Product นั้น</li>
+<li>ใน Han's ตรวจว่าชิ้นแรกที่จะมาร์กเป็น <b>Serial ตัวแรก</b> ของชุด แล้วเริ่มมาร์กตามขั้นตอนปกติ</li>
+</ol>
+
+<figure class="narrow"><img src="img/03_generate_done.png" alt=""><figcaption>รูปที่ 2  หลังกด Generate ช่อง "ผลล่าสุด" จะแสดงช่วง Serial และตำแหน่งไฟล์ที่เขียน</figcaption></figure>
+
+<div class="box warn"><span class="t">ข้อควรระวัง</span>
+<ul>
+<li>ปุ่ม Generate ใช้ไม่ได้ถ้ายังไม่เลือก <b>Part No.</b> และ <b>Workorder</b></li>
+<li>ห้าม Generate ซ้ำโดยไม่จำเป็น เลข Serial ที่สร้างแล้วจะถูกนับว่าใช้ไปแล้ว และจะไม่ถูกสร้างซ้ำ</li>
+<li>ถ้าขึ้น "<b>... เปิดอยู่แล้ว</b>" แปลว่า HLM.exe เปิดอยู่ ให้เปิด template ผ่านเมนู <b>File → Open</b> ใน Han's หรือปิดแล้วกดใหม่</li>
+</ul></div>
+
+<h1><span class="no">4</span>ตรวจชิ้นงานหลังมาร์ก (Verify)</h1>
+<p>หลังมาร์ก ให้สแกน code บนชิ้นงานทีละชิ้นที่แท็บ <b>Verify</b> โปรแกรมจะตรวจทันทีและบันทึกผลทุกครั้ง</p>
+
+<h2>4.1 เลือกข้อมูลชุดงาน (ทำครั้งเดียวต่อชุด)</h2>
+<figure><img src="img/01_verify_empty.png" alt=""><figcaption>รูปที่ 3  หน้า Verify ก่อนเลือกข้อมูล</figcaption></figure>
+<p class="legend"><span class="n">1</span>โหมด (ใช้ Operator) &nbsp; <span class="n">2</span>EN &nbsp; <span class="n">3</span>Shift &nbsp; <span class="n">4</span>Part No. &nbsp; <span class="n">5</span>Workorder &nbsp; <span class="n">6</span>iQR code</p>
+<p>เลือกให้ครบทั้ง 5 ช่อง <b>EN, Shift, Part No., Workorder, iQR code</b> ช่องสแกนจะเปิดให้ใช้ได้ต่อเมื่อเลือกครบเท่านั้น และโหมดต้องเป็น <b>Operator</b> เสมอ</p>
+
+<h2>4.2 สแกนทีละชิ้น</h2>
+<ol class="steps">
+<li><b>เครื่องสแกน USB:</b> คลิกช่อง Serial แล้วสแกน code บนชิ้นงาน เครื่องสแกนจะกด Enter ให้เอง โปรแกรมตรวจทันทีและล้างช่องรอชิ้นถัดไป</li>
+<li><b>กล้อง Dino-Lite:</b> เลือก "กล้อง Dino-Lite" ที่ "รับค่าจาก" แล้ววางชิ้นงานใต้กล้อง โปรแกรมอ่านและตรวจให้อัตโนมัติ ไม่ต้องกดอะไร</li>
+<li>ดูผลบนแถบใหญ่ <b>สีเขียว = PASS</b> · <b>สีแดง = FAIL</b></li>
+</ol>
+
+<figure><img src="img/04_verify_pass.png" alt=""><figcaption>รูปที่ 4  ผล PASS (เขียว) พร้อมสรุปของ Workorder และประวัติล่าสุด</figcaption></figure>
+<p class="legend"><span class="n">1</span>ช่องสแกน &nbsp; <span class="n">2</span>ผลการตรวจ &nbsp; <span class="n">3</span>สรุป: ผ่านแล้ว / generate ทั้งหมด / FAIL กี่ครั้ง &nbsp; <span class="n">4</span>ประวัติการตรวจล่าสุด</p>
+
+<div class="box"><span class="t">โหมดกล้อง: ชิ้นเดิมไม่ถูกตรวจซ้ำ</span>
+ชิ้นที่วางค้างใต้กล้องจะตรวจเพียงครั้งเดียว ต้องยกออกจากกล้องก่อนจึงจะตรวจชิ้นถัดไปได้ ถ้าวางชิ้นเดิมกลับมา โปรแกรมจะตรวจอีกครั้งและแสดง <b>FAIL (ซ้ำ)</b></div>
+
+<h1><span class="no">5</span>อ่านผล PASS / FAIL</h1>
+<p><span class="pill pass">PASS</span> เมื่อ Serial เคยถูก Generate, ตรงกับ Part No. และ Workorder ที่เลือก และยังไม่เคย PASS มาก่อน จากนั้นโปรแกรมส่งผลเข้า FITS ให้อัตโนมัติ (handshake แล้ว log) ผ่านครบจึงขึ้น PASS</p>
+
+<h2>สาเหตุที่ขึ้น FAIL และวิธีแก้</h2>
+<table>
+<tr><th style="width:22%">ข้อความ</th><th style="width:34%">ความหมาย</th><th>สิ่งที่ต้องทำ</th></tr>
+<tr><td><b>ไม่พบในระบบ</b></td><td>Serial นี้ไม่เคยถูก Generate (อ่านค่าผิด หรือเป็นชิ้นจากที่อื่น)</td><td>สแกนซ้ำ ตรวจว่า code ชัด ถ้ายังไม่ได้ ให้แยกชิ้นนี้ไว้และแจ้งหัวหน้างาน</td></tr>
+<tr><td><b>ผิด Part No.</b></td><td>Part No. ที่เลือกบนหน้าจอ ไม่ตรงกับชุดที่สร้าง Serial นี้</td><td>ตรวจว่าเลือก Part No. ถูกชุดหรือไม่ ถ้าถูก แปลว่าชิ้นนี้ปนมาจากชุดอื่น</td></tr>
+<tr><td><b>ผิด Workorder</b></td><td>Serial นี้อยู่ใน Workorder อื่น</td><td>ตรวจ Workorder ที่เลือก หรือแยกชิ้นงานที่ปนชุด</td></tr>
+<tr><td><b>ซ้ำ</b></td><td>Serial นี้เคย PASS ไปแล้ว ข้อความบอกเวลาและ EN ของครั้งแรก</td><td>อาจสแกนชิ้นเดิมซ้ำ หรือมาร์กเลขซ้ำ แจ้งหัวหน้างานถ้าเป็นคนละชิ้น</td></tr>
+<tr><td><b>FITS ... ไม่ผ่าน</b></td><td>ตรวจในเครื่องผ่านแล้ว แต่ FITS ปฏิเสธ หรือติดต่อ FITS ไม่ได้</td><td>ดูหัวข้อ 6 (กดส่ง FITS ซ้ำ)</td></tr>
+</table>
+
+<figure><img src="img/05_verify_fail_duplicate.png" alt=""><figcaption>รูปที่ 5  ตัวอย่าง FAIL เพราะ "ซ้ำ" (Serial นี้เคย PASS ไปแล้ว)</figcaption></figure>
+<figure><img src="img/06_verify_fail_notfound.png" alt=""><figcaption>รูปที่ 6  ตัวอย่าง FAIL เพราะ "ไม่พบในระบบ"</figcaption></figure>
+
+<div class="box ok"><span class="t">ชิ้นที่ FAIL จากการตรวจในเครื่อง</span>
+จะ<b>ไม่ถูกส่งเข้า FITS</b> และถูกบันทึกในตารางประวัติพร้อมสาเหตุทุกครั้ง ไม่ต้องจดเอง</div>
+
+<h1><span class="no">6</span>FITS ส่งไม่สำเร็จ</h1>
+<p>ถ้าอินเทอร์เน็ตล่ม หรือ FITS ไม่ตอบ จะขึ้น <span class="pill fail">FAIL</span> พร้อมข้อความ เช่น "Handshake ไม่ผ่าน" และมีปุ่ม <span class="btn">ส่ง FITS ซ้ำ</span></p>
+
+<figure><img src="img/07_verify_fits_fail.png" alt=""><figcaption>รูปที่ 7  FAIL เพราะ FITS และปุ่มส่ง FITS ซ้ำ</figcaption></figure>
+<p class="legend"><span class="n">1</span>ผลและเหตุผล &nbsp; <span class="n">2</span>ปุ่ม ส่ง FITS ซ้ำ</p>
+
+<ol class="steps">
+<li>ตรวจว่าเครือข่ายใช้ได้ และอ่านข้อความสีขาวใต้เลข Serial ว่า FITS ตอบอะไร</li>
+<li>กด <span class="btn">ส่ง FITS ซ้ำ</span> หรือ <b>ดับเบิลคลิกแถวที่ FAIL</b> ในตารางประวัติ</li>
+<li>ถ้ายังไม่ผ่าน จดเลข Serial และข้อความ แล้วแจ้ง Engineer (อย่าสแกนชิ้นเดิมใหม่ เพราะจะขึ้น "ซ้ำ")</li>
+</ol>
+<div class="box tip"><span class="t">ใช้เวลาน้อยลง</span>ถ้า handshake ผ่านไปแล้ว การส่งซ้ำจะส่งเฉพาะ log ไม่ต้อง handshake ใหม่ ผลของแต่ละขั้นดูได้ที่คอลัมน์ <b>FITS</b> เช่น <code>HS OK · LOG OK</code></div>
+
+<h1><span class="no">7</span>ดูประวัติ (History)</h1>
+<figure><img src="img/08_history.png" alt=""><figcaption>รูปที่ 8  แท็บ History</figcaption></figure>
+<p class="legend"><span class="n">1</span>กรองตาม Product &nbsp; <span class="n">2</span>กรองตาม Lot/Workorder &nbsp; <span class="n">3</span>รายการชุดที่สร้างแล้ว</p>
+<ul>
+<li><b>ดับเบิลคลิกแถว</b> เพื่อดูหรือคัดลอก Serial ทั้งชุด</li>
+<li>แต่ละแถวคือการกด Generate หนึ่งครั้ง: เวลา, Product, Workorder, Part No., จำนวน, Serial ตัวแรก–ตัวสุดท้าย และไฟล์ที่เขียน</li>
+</ul>
+
+<h1><span class="no">8</span>เมื่อมีปัญหา</h1>
+<table>
+<tr><th style="width:36%">อาการ</th><th>สาเหตุที่เป็นไปได้ และวิธีแก้</th></tr>
+<tr><td>ช่องสแกนกดไม่ได้ (สีเทา)</td><td>ยังเลือก EN / Shift / Part No. / Workorder / iQR ไม่ครบ หรือกำลังส่ง FITS อยู่</td></tr>
+<tr><td>ไม่มีรายการ Part No. / Workorder</td><td>เชื่อมต่อ FITS ไม่ได้ ตรวจเครือข่าย แล้วกด <b>Refresh FITS</b></td></tr>
+<tr><td>กดเปิด template แล้วไม่ขึ้นอะไร</td><td>ดูแถบข้อความด้านล่าง ถ้าบอกว่า HLM.exe เปิดอยู่ ให้ใช้ File → Open ใน Han's</td></tr>
+<tr><td>กล้องไม่ขึ้นภาพ (ข้อความสีแดง)</td><td>ปิด DinoCapture2 แล้วกด <b>เชื่อมต่อกล้องใหม่</b> ถ้าย้ายสาย USB ไปช่องอื่น แจ้ง Engineer ให้เลือกกล้องใหม่</td></tr>
+<tr><td>สแกนแล้วขึ้น "ไม่พบในระบบ" ทุกชิ้น</td><td>เลือก Part No. / Workorder ผิดชุด หรือ code บนชิ้นงานไม่ตรงกับ Serial ที่ Generate ให้เรียก Engineer</td></tr>
+<tr><td>ตัวอักษรเพี้ยน / เลขไม่ตรง</td><td>แจ้ง Engineer ตรวจ Encoding และการตั้งค่า template ใน Han's</td></tr>
+</table>
+
+<h2>สิ่งที่ Operator ไม่ต้องทำ และไม่ควรทำ</h2>
+<ul>
+<li>ไม่ต้องเข้าแท็บ <b>Settings</b> ไม่แก้รหัส Part, รูปแบบ Serial หรือ path ไฟล์</li>
+<li>ไม่ใช้โหมด <b>Engineer (TEST)</b> กับชิ้นงานจริง ผล TEST จะถูกส่งไป FITS ตัวทดสอบ</li>
+<li>ไม่ลบหรือแก้ไฟล์ในโฟลเดอร์ <code>data</code> และ <code>serial</code></li>
+<li>ไม่แก้ไฟล์ <code>.txt</code> ของ Serial ด้วยมือ</li>
+</ul>
+
+<h1><span class="no">9</span>สรุปขั้นตอนหน้าเดียว</h1>
+<div class="card">
+<h3 style="margin-top:0">เริ่มชุดงานใหม่</h3>
+<ol class="steps">
+<li>แท็บ <b>Generate</b> → เลือก Product · Part No. · Workorder → ใส่จำนวน</li>
+<li>กด <b>Generate serial</b> → ยืนยัน → กด <b>เปิด template</b> → มาร์กใน Han's</li>
+</ol>
+<h3>ตรวจชิ้นงาน</h3>
+<ol class="steps">
+<li>แท็บ <b>Verify</b> → เลือก EN · Shift · Part No. · Workorder · iQR (โหมด Operator)</li>
+<li>สแกนทีละชิ้น → <span class="pill pass">PASS</span> ไปต่อ · <span class="pill fail">FAIL</span> อ่านสาเหตุ แล้วทำตามหัวข้อ 5</li>
+<li>FAIL เพราะ FITS → กด <b>ส่ง FITS ซ้ำ</b></li>
+</ol>
+<div class="box warn" style="margin-bottom:0"><span class="t">จำไว้</span>
+ไม่ใช้โหมด TEST กับงานจริง · ไม่เข้า Settings · ปิด DinoCapture2 ก่อนใช้กล้อง · มีปัญหาที่แก้เองไม่ได้ จด Serial + ข้อความ แล้วเรียก Engineer</div>
+</div>
+
+</body>
+</html>

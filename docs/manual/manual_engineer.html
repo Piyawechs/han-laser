@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>han-laser – คู่มือ Engineer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<section class="cover">
+  <div class="band"></div><div class="stripe"></div><div class="lower"></div>
+  <div class="brand">HAN-LASER · ENGINEERING GUIDE</div>
+  <img class="icon" src="../../assets/han-laser.png" alt="">
+  <h1>คู่มือการติดตั้งและตั้งค่า<br>สำหรับ Engineer</h1>
+  <div class="sub">ติดตั้ง · Settings · FITS · Han's template · โหมด TEST · แก้ปัญหา</div>
+  <div class="meta"><table>
+    <tr><td class="k">เวอร์ชันโปรแกรม</td><td>1.0.0</td></tr>
+    <tr><td class="k">เวอร์ชันคู่มือ</td><td>1.0 (24 ธันวาคม 2026)</td></tr>
+    <tr><td class="k">ระบบปฏิบัติการ</td><td>Windows (เครื่องที่ต่อกับเครื่องมาร์ก)</td></tr>
+    <tr><td class="k">ซอฟต์แวร์มาร์ก</td><td>Han's Laser Marking Control Software V4.0.1</td></tr>
+  </table></div>
+  <div class="for"><b>คู่มือเล่มนี้สำหรับ:</b> Engineer ผู้ติดตั้ง ตั้งค่า และดูแลระบบ<br>
+  ขั้นตอนใช้งานประจำวันของพนักงานอยู่ในคู่มือ Operator</div>
+</section>
+
+<h1 class="first"><span class="no">1</span>ภาพรวมระบบ</h1>
+<p><b>han-laser</b> สร้างไฟล์ Serial (<code>.txt</code>) ให้ Han's อ่านทีละบรรทัดเพื่อมาร์ก แล้วตรวจชิ้นงานหลังมาร์ก (Verify) และส่งผลเข้า FITS เก็บประวัติทั้งหมดใน SQLite กัน Serial ซ้ำ</p>
+
+<table class="flow"><tr>
+  <td class="cell"><b>FITS</b><br>Part No. / Workorder<br>(query_table / query)</td><td class="arrow">▶</td>
+  <td class="cell"><b>han-laser</b><br>Generate · เลข Serial<br>SQLite</td><td class="arrow">▶</td>
+  <td class="cell"><b>serial_*.txt</b><br>1 บรรทัด = 1 ชิ้น</td><td class="arrow">▶</td>
+  <td class="cell o"><b>Han's HLM.exe</b><br>template .hs มาร์ก</td>
+</tr></table>
+<table class="flow"><tr>
+  <td class="cell o"><b>ชิ้นงานที่มาร์กแล้ว</b><br>DataMatrix / QR</td><td class="arrow">▶</td>
+  <td class="cell"><b>Verify</b><br>เครื่องสแกน USB หรือ<br>กล้อง Dino-Lite</td><td class="arrow">▶</td>
+  <td class="cell"><b>ตรวจในเครื่อง</b><br>มีใน DB · Part No. ·<br>Workorder · ไม่ซ้ำ</td><td class="arrow">▶</td>
+  <td class="cell"><b>FITS</b><br>handshake แล้ว log</td>
+</tr></table>
+
+<h2>องค์ประกอบ</h2>
+<table>
+<tr><th style="width:27%">ส่วน</th><th>หน้าที่</th></tr>
+<tr><td><b>HanLaser.exe</b> (หรือ <code>start_ui.bat</code>)</td><td>หน้าต่างหลัก 4 แท็บ: Verify, Generate, History, Settings (ล็อกด้วยรหัสผ่าน Engineer)</td></tr>
+<tr><td><code>config.json</code></td><td>ค่าตั้งทั้งหมด: product, FITS, dropdown, กล้อง, รหัสผ่าน (hash) สร้างจาก <code>config.example.json</code> ตอนเปิดครั้งแรก</td></tr>
+<tr><td><code>.env</code></td><td>ข้อมูลเชื่อมต่อ FITS ของเครื่องนี้ (URL, project, user, password, revision) <b>ห้ามเข้า git</b></td></tr>
+<tr><td><code>data/han_laser.db</code></td><td>SQLite: ตาราง <code>batches</code>, <code>serials</code>, <code>verifications</code></td></tr>
+<tr><td><code>data/archive/</code></td><td>สำเนาไฟล์ .txt เดิมก่อนถูกเขียนทับ</td></tr>
+<tr><td><code>serial/</code></td><td>ไฟล์ Serial ที่ Han's อ่าน (หนึ่งไฟล์ต่อ product)</td></tr>
+<tr><td><code>images/</code></td><td>รูปตำแหน่งมาร์กต่อ product (เปลี่ยนได้ใน Settings)</td></tr>
+<tr><td><code>vendor/fits_client.py</code></td><td>FITS client ที่ฝังมากับโปรแกรม ถ้าติดตั้ง wheel <code>fits_client</code> ไว้ จะใช้ตัว wheel ก่อน</td></tr>
+</table>
+
+<h1><span class="no">2</span>ติดตั้งและอัปเดต</h1>
+<h2>2.1 ติดตั้งแบบ exe (แนะนำ)</h2>
+<ol class="steps">
+<li>บนเครื่อง build (Windows, Python 3.12) ดับเบิลคลิก <code>build.bat</code> ได้โฟลเดอร์ <code>dist\HanLaser</code> และไฟล์ zip</li>
+<li>คัดลอก<b>ทั้งโฟลเดอร์</b> ไปไว้ในที่ที่เขียนไฟล์ได้บนเครื่องมาร์ก (เช่น <code>D:\HanLaser</code>) ถ้ารับมาเป็น zip ให้คลิกขวา → Properties → Unblock ก่อนแตกไฟล์</li>
+<li>คัดลอก <code>.env.example</code> เป็น <code>.env</code> ข้าง <code>HanLaser.exe</code> แล้วกรอกค่า FITS ของเครื่อง (หัวข้อ 5.4)</li>
+<li>ดับเบิลคลิก <code>HanLaser.exe</code> ครั้งแรกโปรแกรมสร้าง <code>config.json</code>, <code>data/</code>, <code>serial/</code> ให้เองข้าง exe</li>
+<li>เข้า Engineer mode ตั้งรหัสผ่าน แล้วตั้งค่าตามหัวข้อ 4–6</li>
+</ol>
+
+<h2>2.2 ติดตั้งแบบ Python (สำหรับพัฒนา)</h2>
+<pre>git clone https://github.com/Piyawechs/han-laser.git
+cd han-laser
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+start_ui.bat</pre>
+<p><code>start_ui.bat</code> ใช้ Python ใน <code>.venv</code> ก่อน ถ้าไม่มีจึงใช้ <code>pythonw</code> ของเครื่อง repo นี้เป็น private ต้อง login GitHub ก่อน clone</p>
+
+<h2>2.3 อัปเดตรุ่น</h2>
+<ol class="steps">
+<li>ปิดโปรแกรม แล้ว<b>สำรองโฟลเดอร์เดิมทั้งก้อน</b></li>
+<li>วางโปรแกรมรุ่นใหม่ในโฟลเดอร์ใหม่</li>
+<li>คัดลอกของเดิมมาใส่: <code>config.json</code> · <code>.env</code> · <code>data\</code> · <code>serial\</code> · รูปที่ปรับเองใน <code>images\</code></li>
+<li>เปิดโปรแกรม ฐานข้อมูลจะเพิ่มคอลัมน์ใหม่ให้เองอัตโนมัติ (migration)</li>
+</ol>
+<div class="box warn"><span class="t">อย่าลบ config.json ทั้งไฟล์</span>
+ไฟล์นี้เก็บรายการ EN, ค่า FITS และ hash รหัสผ่านไว้ด้วย ถ้า config รุ่นเก่ามีคีย์ที่เลิกใช้ (<code>prefix</code>, <code>workorders</code>, <code>workorder_pn</code>) โหลดไม่ได้ ให้แก้เฉพาะส่วน <code>products</code> และลบสองคีย์หลังออก หรือวางบล็อก product จาก <code>config.example.json</code></div>
+
+<h1><span class="no">3</span>Engineer mode และรหัสผ่าน</h1>
+<p>แท็บ <b>Settings</b> ถูกล็อกไว้เพื่อกัน Operator แก้ค่าโดยไม่ตั้งใจ</p>
+<figure class="narrow"><img src="img/09_settings_locked.png" alt=""><figcaption>รูปที่ 1  หน้า Settings ขณะล็อก</figcaption></figure>
+<ul>
+<li>กด <span class="btn">เข้าสู่ Engineer mode</span> แล้วใส่รหัสผ่าน (ครั้งแรกที่ยังไม่มี โปรแกรมให้ตั้งรหัสใหม่ อย่างน้อย 4 ตัว)</li>
+<li>เปลี่ยนรหัส: ปุ่ม <span class="btn">เปลี่ยนรหัสผ่าน Engineer</span> ในหน้า Settings</li>
+<li>กลับเป็น Operator: ปุ่ม <span class="btn">ออกจาก Engineer mode</span> มุมขวาล่าง หรือปิดโปรแกรม (การแก้ที่ยังไม่บันทึกจะหาย)</li>
+<li>รหัสเก็บใน <code>config.json</code> เป็น hash (<code>engineer_password</code>) ไม่เก็บรหัสจริง</li>
+</ul>
+<div class="box tip"><span class="t">ลืมรหัสผ่าน</span>
+ปิดโปรแกรม แก้ <code>config.json</code> ตั้ง <code>"engineer_password": ""</code> เปิดใหม่แล้วตั้งรหัสใหม่ ระบบนี้กันการแก้ไขโดยไม่ตั้งใจ ไม่ได้กันคนที่เข้าถึงไฟล์โดยตรง</div>
+
+<h1><span class="no">4</span>Settings: Products</h1>
+<p>แท็บ <b>Products</b> ตั้งค่ารายผลิตภัณฑ์ ซ้ายคือรายการ product (เพิ่ม/ลบได้) ขวาคือค่าของ product ที่เลือก แก้เสร็จกด <b>บันทึก</b> มุมขวาล่าง</p>
+<figure><img src="img/10_settings_products.png" alt=""><figcaption>รูปที่ 2  Settings → Products</figcaption></figure>
+<p class="legend"><span class="n">1</span>ชื่อ &nbsp; <span class="n">2</span>รหัส AAA &nbsp; <span class="n">3</span>รูปแบบ serial &nbsp; <span class="n">4</span>Template (.hs) &nbsp; <span class="n">5</span>ไฟล์ serial .txt &nbsp; <span class="n">6</span>วิธีเปิด template &nbsp; <span class="n">7</span>รูปตำแหน่งมาร์ก</p>
+
+<table>
+<tr><th style="width:26%">ช่อง</th><th>ความหมาย</th></tr>
+<tr><td>ID</td><td>รหัสภายใน (a–z, 0–9, _) ตั้งตอนเพิ่ม product แก้ภายหลังไม่ได้</td></tr>
+<tr><td>Assembler Supplier Code (AAA)</td><td>รหัสผู้ประกอบ 3 ตัว (ตัวอย่าง <code>385</code>)</td></tr>
+<tr><td>Fabrication Supplier Code (FFF)</td><td>รหัสผู้ผลิต 3 ตัว (ตัวอย่าง <code>383</code>)</td></tr>
+<tr><td>Part Number Code (PPP)</td><td>รหัส P/N 3 ตัว (ตัวอย่าง <code>0D3</code>) Lid ตอนนี้ใช้ค่าสมมติ <code>LID</code> รอยืนยัน</td></tr>
+<tr><td>รูปแบบ serial</td><td>สูตรสร้างเลข ดูหัวข้อ 4.1</td></tr>
+<tr><td>เริ่มเลขใหม่ (seq_reset)</td><td><code>never</code> · <code>daily</code> · <code>monthly</code> ต้องสอดคล้องกับวันที่ในรูปแบบ</td></tr>
+<tr><td>เลขเริ่มต้น / สูงสุด</td><td>ค่าเริ่ม 1 และสูงสุด 99999 (Part ID 5 หลัก)</td></tr>
+<tr><td>ตัวอย่าง</td><td>แสดงเลขตัวถัดไปตามค่าที่ตั้ง ใช้ตรวจก่อนบันทึก</td></tr>
+<tr><td>Template (.hs)</td><td>ไฟล์ template ของ Han's สำหรับ product นี้</td></tr>
+<tr><td>ไฟล์ serial .txt</td><td>ไฟล์ที่ template ชี้ไปอ่าน (ต้องตรงกับที่ตั้งใน Han's, หัวข้อ 6)</td></tr>
+<tr><td>วิธีเปิด template</td><td>ผ่าน Explorer (ค่าเริ่มต้น เหมือน Win+R) หรือเปิด HLM.exe ตรง ๆ (หัวข้อ 6.2)</td></tr>
+<tr><td>รูปตำแหน่งมาร์ก</td><td>รูปที่แสดงในหน้า Generate เปลี่ยนเป็นรูปถ่ายจริงได้โดยไม่ต้องแก้โค้ด</td></tr>
+</table>
+
+<h2>4.1 รูปแบบ Serial</h2>
+<p>Ceramic Box ใช้ Serial 18 ตัวอักษร <code>AAAFFFPPPYYWWNNNNN</code> ตัวอย่าง <code>3853830D3265300001</code></p>
+<table>
+<tr><th style="width:22%">ส่วน</th><th style="width:16%">ความยาว</th><th>ที่มา</th></tr>
+<tr><td>AAA</td><td>3</td><td>Assembler Supplier Code ตั้งใน Settings</td></tr>
+<tr><td>FFF</td><td>3</td><td>Fabrication Supplier Code ตั้งใน Settings</td></tr>
+<tr><td>PPP</td><td>3</td><td>Part Number Code ตั้งใน Settings</td></tr>
+<tr><td>YY</td><td>2</td><td>ปี ISO สองหลักท้าย ณ วันที่สร้าง</td></tr>
+<tr><td>WW</td><td>2</td><td>สัปดาห์ ISO สองหลัก ณ วันที่สร้าง</td></tr>
+<tr><td>NNNNN</td><td>5</td><td>Part ID เริ่ม <code>00001</code> ถึง <code>99999</code></td></tr>
+</table>
+<p>ตัวแปรในช่องรูปแบบ (Python format): <code>{aaa}</code> <code>{fff}</code> <code>{ppp}</code> <code>{yy}</code> <code>{ww}</code> <code>{date:%y%m}</code> <code>{seq:05d}</code> (<code>{seq}</code> ต้องมีเสมอ) ค่าเริ่มต้น <code>{aaa}{fff}{ppp}{yy}{ww}{seq:05d}</code></p>
+
+<div class="box ok"><span class="t">กติกา Part ID</span>
+<ul>
+<li>เปลี่ยนรหัสใดรหัสหนึ่ง (AAA / FFF / PPP) เลขลำดับ<b>เริ่ม 00001 ใหม่</b>ให้เอง และถ้ากลับมาใช้รหัสชุดเดิม จะ<b>นับต่อ</b>จากของเดิม</li>
+<li>ตั้ง <code>seq_reset = never</code> เพื่อนับต่อเนื่องข้ามสัปดาห์ เดือน และปี</li>
+<li><b>สร้าง product แยกหนึ่งรายการต่อ P/N</b> (ID ใหม่) แต่ละ P/N มี Part ID ของตัวเอง</li>
+<li>ถ้า <code>seq_reset</code> ไม่สอดคล้องกับวันที่ในรูปแบบ เลขจะซ้ำ โปรแกรมจึงไม่ยอมสร้าง (<code>%y%m</code> → <code>monthly</code>, <code>%y%m%d</code> → <code>daily</code>)</li>
+</ul></div>
+<div class="box"><span class="t">ข้อสังเกต</span>
+31 ธ.ค. 2026 กับ 1 ม.ค. 2027 อยู่ในสัปดาห์ ISO เดียวกัน (<code>2653</code>) ให้ตั้ง 2D DataMatrix ใน template ให้เข้ารหัส<b>ข้อความเดียวกับที่มาร์ก</b></div>
+
+<h1><span class="no">5</span>Settings: Verify, FITS และทั่วไป</h1>
+<figure><img src="img/11_settings_general.png" alt=""><figcaption>รูปที่ 3  Settings → Verify, FITS และทั่วไป (ค่าในภาพเป็นข้อมูลจำลอง)</figcaption></figure>
+<p class="legend"><span class="n">1</span>รายการ EN &nbsp; <span class="n">2</span>เปิดส่ง FITS &nbsp; <span class="n">3</span>Model &nbsp; <span class="n">4</span>Parameters (log) &nbsp; <span class="n">5</span>Part No. query</p>
+
+<h2>5.1 รายการ dropdown หน้า Verify</h2>
+<p>กล่อง <b>EN, Shift, iQR code</b> ใส่ <b>บรรทัดละ 1 รายการ</b> Operator เลือกได้เฉพาะรายการเหล่านี้ พิมพ์เองไม่ได้ iQR code เป็นค่าที่เลือก (ไม่ได้สแกน) และบันทึกคู่กับ Serial ทุกครั้ง</p>
+
+<h2>5.2 FITS: รายการ Part No. และ Workorder</h2>
+<p>หน้า Generate และ Verify ดึงรายการจาก FITS <b>Production เสมอ</b> (รวมโหมด Engineer) ต้องกรอก 4 ช่อง แล้วกดบันทึก</p>
+<table>
+<tr><th style="width:26%">ช่อง</th><th>ใช้ทำอะไร</th></tr>
+<tr><td>Model</td><td>ชื่อ model ใน FITS (ใช้ทั้งการ query และการส่ง log)</td></tr>
+<tr><td>Query operation</td><td>operation ที่ใช้ตอน query (ปกติ <code>-</code>)</td></tr>
+<tr><td>Part No. query</td><td>ชื่อ query ที่คืนรายการ Part No. (เรียกด้วย <code>query_table</code>, ได้แถวที่มีคีย์ <code>part_no</code>)</td></tr>
+<tr><td>Workorder query</td><td>ชื่อ query ที่คืนรายการ Workorder ของ Part No. ที่เลือก (<code>query</code> คืนข้อความ <code>parameter:WO1,WO2,...</code> โปรแกรมแยกเอง)</td></tr>
+</table>
+<ul>
+<li>ค่าจริง (ชื่อ model / operation / query) ขอจากทีม FITS แล้วใส่ที่นี่เท่านั้น อย่าส่งต่อทางแชทหรืออีเมลที่ไม่ปลอดภัย</li>
+<li>Part No. แยกจาก product และรหัส PPP: Part No. คือ <b>WO PN</b> ที่ส่งใน FITS log ส่วน Workorder คือ Lot ของชุดที่สร้าง</li>
+<li>ถ้าโหลดรายการไม่ได้ จะ Generate และ Verify ไม่ได้ (ไม่มีโหมดออฟไลน์) กด <b>Refresh FITS</b> ที่หน้าใช้งานเพื่อโหลดใหม่</li>
+<li>เมื่อเลือก Part No. โปรแกรมจะโหลด Workorder ของชิ้นส่วนนั้นให้</li>
+</ul>
+
+<h2>5.3 FITS: ส่งผล (handshake + log)</h2>
+<p>เมื่อติ๊ก <b>ส่ง FITS</b> ชิ้นที่ตรวจในเครื่องผ่านจะถูกส่งต่อ: (1) <b>handshake</b> (model, operation, serial) (2) ถ้าผ่าน ส่ง <b>log</b> ตามรายการ <b>Parameters</b> ได้ PASS เมื่อผ่านครบ ชิ้นที่ตรวจในเครื่องไม่ผ่านจะไม่ถูกส่งเข้า FITS</p>
+<p>ช่อง <b>Parameters (log)</b> ใส่บรรทัดละ <code>ชื่อ parameter = ค่า</code> เรียงตามลำดับที่ FITS กำหนด ค่าที่ใช้ได้:</p>
+<table>
+<tr><th style="width:22%">ค่า</th><th>ส่งอะไร</th></tr>
+<tr><td><code>serial</code></td><td>Serial (โหมด TEST มี <code>_test</code> ต่อท้าย)</td></tr>
+<tr><td><code>workorder</code></td><td>Workorder ที่เลือก</td></tr>
+<tr><td><code>wo_pn</code></td><td>WO PN = Part No. ของชุดที่สร้าง Serial</td></tr>
+<tr><td><code>iqr</code></td><td>iQR code ที่เลือก</td></tr>
+<tr><td><code>result</code></td><td>ผล (PASS)</td></tr>
+<tr><td><code>failure_code</code></td><td>Failure code (ว่างเมื่อ PASS)</td></tr>
+<tr><td><code>en</code> · <code>shift</code> · <code>product</code></td><td>EN, Shift, ID ของ product</td></tr>
+<tr><td><code>blank</code> · <code>-</code> · <code>NA</code></td><td>ค่าคงที่: ค่าว่าง · เครื่องหมาย - · ข้อความ NA (เช่น <code>Failure code = NA</code>)</td></tr>
+</table>
+<ul>
+<li><b>ตัวคั่น (fsp)</b> ค่าเริ่ม <code>,</code> และ <b>Timeout</b> ค่าเริ่ม 20 วินาที (ถ้า FITS ไม่ตอบเกินเวลานี้ ถือว่า FAIL มีปุ่มส่งซ้ำ)</li>
+<li>บันทึกผล handshake/log ลง DB คู่กับการสแกน (คอลัมน์ <code>fits_handshake</code>, <code>fits_log</code>, <code>fits_message</code>)</li>
+</ul>
+
+<h2>5.4 ไฟล์ .env (ข้อมูลเชื่อมต่อ FITS)</h2>
+<p>คัดลอก <code>.env.example</code> เป็น <code>.env</code> ข้างโปรแกรม แล้วกรอกค่าจริง (ขอจากทีม FITS) โปรแกรมอ่านไฟล์นี้เองตอนเปิด ค่าใน <code>.env</code> ชนะตัวแปรของ Windows</p>
+<table>
+<tr><th style="width:32%">ตัวแปร</th><th>ใช้เมื่อ</th></tr>
+<tr><td><code>FITS_URL</code> · <code>FITS_PROJECT_ID</code> · <code>FITS_USER</code> · <code>FITS_PASSWORD</code> · <code>FITS_REVISION</code></td><td>โหมด Operator (Production) ต้องมีครบ 5 ตัว และใช้ query รายการด้วย</td></tr>
+<tr><td><code>FITS_TEST_URL</code> · <code>FITS_TEST_PROJECT_ID</code> · <code>FITS_TEST_USER</code> · <code>FITS_TEST_PASSWORD</code> · <code>FITS_TEST_REVISION</code></td><td>โหมด Engineer (TEST) ไม่บังคับ ถ้าไม่ตั้ง ใช้ TEST URL ที่มากับ fits_client และใช้ project/user/password/revision ตัวปกติ</td></tr>
+</table>
+<div class="box warn"><span class="t">ความปลอดภัยของ .env</span>
+<ul>
+<li><code>.env</code> เก็บรหัสผ่าน อยู่ใน <code>.gitignore</code> <b>ห้าม commit, ห้ามส่งอีเมล, ห้ามวางในแชท</b></li>
+<li>รหัสผ่านที่มีเครื่องหมาย <code>#</code> ให้ใส่ในเครื่องหมายคำพูด เช่น <code>FITS_PASSWORD="ab#cd"</code></li>
+<li>ค่าที่ยังเป็น <code>&lt;...&gt;</code> ถือว่ายังไม่ตั้ง แก้ <code>.env</code> แล้วต้องเปิดโปรแกรมใหม่</li>
+<li>ช่อง "การเชื่อมต่อ" ใน Settings บอกว่าตั้งตัวแปรครบหรือยัง (✓ / ✗) แต่ไม่แสดงค่าจริง</li>
+</ul></div>
+
+<h2>5.5 กล้อง Dino-Lite และทั่วไป</h2>
+<figure><img src="img/13_settings_camera.png" alt=""><figcaption>รูปที่ 4  ส่วนล่างของหน้า: การเชื่อมต่อ FITS, กล้อง Dino-Lite, Encoding</figcaption></figure>
+<p class="legend"><span class="n">1</span>เลือกกล้อง &nbsp; <span class="n">2</span>ดูภาพ &nbsp; <span class="n">3</span>Serial regex &nbsp; <span class="n">4</span>สถานะ .env</p>
+<ul>
+<li><b>กล้อง:</b> "อัตโนมัติ" = กล้องตัวแรกที่ชื่อมีคำว่า Dino (ไม่เปิดกล้องในโน้ตบุ๊ก) ถ้ามี Dino หลายตัว เลือกตัวที่ใช้ กด <b>ดูภาพ</b> เพื่อดูว่าเป็นตัวไหน แล้วกด <b>บันทึก</b> กด <b>รีเฟรช</b> หลังเสียบหรือถอดกล้อง</li>
+<li>โปรแกรมจำกล้องตาม <b>USB port</b> ไม่ใช่ลำดับ ถ้าย้ายสายไป port อื่นต้องเลือกใหม่ ถ้าไม่เจอกล้องที่เลือก จะขึ้นเตือนสีแดงและ<b>ไม่เปิดกล้องตัวอื่นแทน</b></li>
+<li><b>Serial regex:</b> ชิ้นงานมีหลาย code ได้ ส่งไป verify เฉพาะ code ที่ตรง regex (กรอบเขียว) code อื่นเป็นกรอบส้ม ไม่ตรวจ ว่างไว้ = ขึ้นต้นด้วย AAA+FFF+PPP ของ product (ไม่สนตัวพิมพ์)</li>
+<li>ใช้ <code>opencv-python-headless</code> เท่านั้น (ห้ามลง <code>opencv-python</code> ใน venv เดียวกัน เพราะ Qt ชนกับ PySide6) ต้องปิด DinoCapture2 ก่อนใช้งาน</li>
+<li><b>Encoding</b> ของไฟล์ .txt ค่าเริ่ม <code>utf-8</code> ถ้าตัวอักษรเพี้ยนใน Han's ให้ลองเปลี่ยน</li>
+</ul>
+
+<h1><span class="no">6</span>ตั้งค่า template ใน Han's และการเปิด template</h1>
+<h2>6.1 ผูก template กับไฟล์ Serial (ทำครั้งเดียวต่อ product)</h2>
+<ol class="steps">
+<li>ใน Han's ดับเบิลคลิก object barcode หรือ text เพื่อเปิด <b>Barcode setup</b> → เลือก <b>Serial</b> → กด <b>Set...</b></li>
+<li>ในหน้า Serial setup เลือก <b>Obtained from files (Each Line)</b> → กด <b>Set...</b> → เลือกไฟล์ <code>.txt</code> ของ product นั้น (ต้องเป็นไฟล์เดียวกับช่อง "ไฟล์ serial .txt" ใน Settings)</li>
+<li>กด OK แล้ว <b>Save template (.hs)</b></li>
+<li>ตั้ง 2D DataMatrix ให้เข้ารหัส Serial เดียวกับข้อความที่มาร์ก</li>
+</ol>
+<div class="box warn"><span class="t">หลัง Generate ใหม่ทับไฟล์เดิม</span>
+ถ้าสร้างไฟล์ใหม่ทับขณะ Han's เปิดอยู่ ต้องเช็กว่าตัวชี้บรรทัดรีเซ็ตกลับไปบรรทัดแรกหรือไม่ ก่อนเริ่มมาร์กชุดใหม่ ตรวจว่าชิ้นแรกตรงกับ Serial ตัวแรกที่โปรแกรมแจ้ง</div>
+
+<h2>6.2 วิธีเปิด template (<code>launch_mode</code>)</h2>
+<table>
+<tr><th style="width:24%">โหมด</th><th>การทำงาน</th></tr>
+<tr><td><b>explorer</b> (ค่าเริ่มต้น)</td><td>สั่ง <code>explorer.exe "&lt;template&gt;"</code> ให้ Windows เปิดเหมือน Win+R / ดับเบิลคลิก ใช้ environment และ working directory ของ Explorer</td></tr>
+<tr><td><b>direct</b></td><td>เปิด <code>HLM.exe</code> ตรง ๆ (ใส่ path ในช่อง "โปรแกรมมาร์ก") บนเครื่องที่ทดสอบ วิธีนี้ทำให้ HLM.exe ปิดตัวเองหลังเปิด จึงไม่แนะนำ</td></tr>
+</table>
+<p>โปรแกรมเช็กก่อนว่า <code>HLM.exe</code> เปิดอยู่แล้วหรือไม่ ถ้าเปิดอยู่จะแจ้งเตือนแทนการเปิดซ้ำ</p>
+
+<h1><span class="no">7</span>โหมด Engineer (TEST)</h1>
+<p>ใช้ทดลองกระบวนการ Verify + FITS โดยไม่ปนกับข้อมูลจริง เลือกที่ช่อง <b>โหมด</b> ในหน้า Verify (ต้องใส่รหัสผ่าน Engineer)</p>
+<figure><img src="img/12_verify_test_mode.png" alt=""><figcaption>รูปที่ 5  โหมด Engineer (TEST): แถบส้ม และผล PASS (TEST)</figcaption></figure>
+<p class="legend"><span class="n">1</span>แถบเตือนโหมด TEST &nbsp; <span class="n">2</span>ช่องเลือกโหมด &nbsp; <span class="n">3</span>ผล (TEST)</p>
+<table>
+<tr><th style="width:36%">หัวข้อ</th><th>โหมด TEST ทำอย่างไร</th></tr>
+<tr><td>Serial</td><td>สแกนปกติ โปรแกรมเติม <code>_test</code> ท้าย SN ให้เอง เช่น <code>…0001</code> → <code>…0001_test</code></td></tr>
+<tr><td>FITS</td><td>ส่งไป <b>FITS TEST endpoint</b> จริง (ดู <code>FITS_TEST_*</code> ใน .env)</td></tr>
+<tr><td>การตรวจ</td><td>ยังเช็กว่า Serial มีในระบบ และตรง Part No. / Workorder แต่ <b>ไม่เช็กซ้ำ</b> (ทดลองซ้ำได้) และไม่นับในยอดผ่านของ Workorder</td></tr>
+<tr><td>ประวัติ</td><td>บันทึกเป็น <code>PASS TEST</code> / <code>FAIL TEST</code></td></tr>
+<tr><td>โหมด Operator</td><td>ไม่รับ SN ที่ลงท้าย <code>_test</code></td></tr>
+</table>
+<p>กด "ออกจาก Engineer mode" แล้วช่องโหมดกลับเป็น Operator อัตโนมัติ</p>
+
+<h1><span class="no">8</span>ข้อมูล การสำรอง และ CLI</h1>
+<h2>8.1 ฐานข้อมูล SQLite</h2>
+<table>
+<tr><th style="width:24%">ตาราง</th><th>เก็บอะไร</th></tr>
+<tr><td><code>batches</code></td><td>แต่ละครั้งที่ Generate: เวลา, product, lot/Workorder, Part No., จำนวน, ช่วง Serial, ไฟล์</td></tr>
+<tr><td><code>serials</code></td><td>Serial ทุกตัว (ซ้ำไม่ได้)</td></tr>
+<tr><td><code>verifications</code></td><td>ทุกการสแกน: เวลา, ค่าที่สแกน, serial, product, EN, Shift, Part No., Workorder, iQR, ผล, สาเหตุ, ผล FITS (<code>fits_handshake</code>/<code>fits_log</code>/<code>fits_message</code>)</td></tr>
+</table>
+<ul>
+<li>การ Generate ทำใน transaction ถ้าเขียนไฟล์ .txt ไม่สำเร็จ จะไม่มีอะไรถูกบันทึกลง DB</li>
+<li>ก่อนเขียนทับ .txt จะสำรองไฟล์เดิมไว้ใน <code>data/archive/</code></li>
+<li><b>สำรองเป็นประจำ:</b> <code>data\han_laser.db</code>, <code>data\archive\</code>, <code>serial\</code>, <code>config.json</code> (<code>.env</code> สำรองแยก เก็บอย่างปลอดภัย)</li>
+</ul>
+
+<h2>8.2 CLI (สำหรับตรวจสอบ/ทดสอบ)</h2>
+<pre>python han_laser.py status
+python han_laser.py -p ceramic_box generate -n 100 --lot WO-DEMO-001 --part-no PN-DEMO-1
+python han_laser.py -p lid launch
+python han_laser.py -p lid run -n 50 --lot WO-DEMO-002 --part-no PN-DEMO-1</pre>
+<p><code>status</code> แสดง Serial ตัวถัดไปของทุก product · <code>generate</code> สร้างไฟล์ · <code>launch</code> เปิด template · <code>run</code> ทำทั้งสองอย่าง</p>
+
+<h1><span class="no">9</span>แก้ปัญหา</h1>
+<table>
+<tr><th style="width:30%">อาการ</th><th style="width:30%">สาเหตุที่พบบ่อย</th><th>วิธีแก้</th></tr>
+<tr><td>HLM.exe เปิดแล้วปิดเอง</td><td>เปิดด้วยโหมด direct จากโปรแกรม</td><td>ใช้ <code>launch_mode = explorer</code> (ค่าเริ่มต้น) ทดสอบด้วย Win+R: <code>explorer "path\to\template.hs"</code></td></tr>
+<tr><td>Part No./Workorder ว่าง หรือแดง</td><td>.env ไม่ครบ / query ยังไม่ตั้ง / เครือข่าย</td><td>ดูช่อง "การเชื่อมต่อ" ใน Settings (✓/✗) ตรวจ 4 ช่อง query แล้วกด Refresh FITS ถ้าแก้ .env ต้องเปิดโปรแกรมใหม่</td></tr>
+<tr><td>"FITS query ยังไม่ตั้งค่า"</td><td>ช่อง Part No. query / Workorder query ว่าง</td><td>กรอกใน Settings → Verify, FITS และทั่วไป แล้วบันทึก</td></tr>
+<tr><td>FAIL: Handshake ไม่ผ่าน</td><td>Model / Operation ผิด หรือ Serial ไม่อยู่ในเส้นทาง FITS</td><td>ตรวจ Model/Operation และข้อความจาก FITS ใต้เลข Serial ใช้โหมด TEST ลองก่อน</td></tr>
+<tr><td>FAIL: log ไม่ผ่าน</td><td>ชื่อ parameter ไม่ตรงกับ FITS หรือจำนวน/ลำดับไม่ตรง</td><td>แก้ Parameters ให้ตรงลำดับใน FITS แล้วกด ส่ง FITS ซ้ำ (ส่งเฉพาะ log)</td></tr>
+<tr><td>ชุดเก่าตรวจไม่ผ่าน "ผิด Part No."</td><td>ชุดที่สร้างก่อนรุ่นนี้ไม่มี Part No.</td><td>ตรวจไม่ได้ ให้ Generate ชุดใหม่</td></tr>
+<tr><td>Generate ไม่ได้ ขึ้น error เลขซ้ำ</td><td><code>seq_reset</code> ไม่สอดคล้องกับวันที่ในรูปแบบ</td><td>ตั้ง never / monthly / daily ให้ตรงกับรูปแบบ</td></tr>
+<tr><td>กล้องเปิดไม่ได้</td><td>DinoCapture2 เปิดอยู่ / ย้าย USB port</td><td>ปิด DinoCapture2 · เลือกกล้องใหม่ใน Settings · กด เชื่อมต่อกล้องใหม่</td></tr>
+<tr><td>ตัวอักษรใน Han's เพี้ยน</td><td>Encoding ไม่ตรง</td><td>เปลี่ยน Encoding ใน Settings (utf-8 / อื่น ๆ) แล้ว Generate ใหม่</td></tr>
+<tr><td>แท็บ Settings ล็อก ลืมรหัส</td><td>-</td><td>ตั้ง <code>engineer_password</code> เป็น <code>""</code> ใน config.json (หัวข้อ 3)</td></tr>
+<tr><td>เปิดโปรแกรมไม่ขึ้น (exe)</td><td>ไฟล์ถูกบล็อกจากการดาวน์โหลด / อยู่ในโฟลเดอร์ที่เขียนไม่ได้</td><td>Unblock zip ก่อนแตก · ย้ายโฟลเดอร์ไปที่เขียนได้ · ทดสอบ <code>HanLaser.exe --diag</code></td></tr>
+</table>
+
+<h1><span class="no">10</span>Build exe และ Checklist ส่งมอบ</h1>
+<h2>10.1 Build ด้วย <code>build.bat</code></h2>
+<ol class="steps">
+<li>เครื่อง Windows ที่มี Python 3.12 (Nuitka โหลด MinGW64 ให้เอง; Python 3.13+ ต้องมี Visual Studio 2022 Build Tools)</li>
+<li>ดับเบิลคลิก <code>build.bat</code> ทำตามลำดับ: สร้าง .venv → ติดตั้ง dependency → รันเทสต์ → Nuitka แบบ onedir → ทดสอบ <code>--diag</code> → บีบ zip</li>
+<li>ผลลัพธ์: <code>dist\HanLaser\HanLaser.exe</code> และ <code>dist\HanLaser-1.0.0-windows.zip</code></li>
+</ol>
+<div class="box warn"><span class="t">zip นี้มี FITS client ฝังอยู่</span>
+ห้ามเผยแพร่สาธารณะ ใช้ภายในเท่านั้น (repo เป็น private) และไม่มี <code>.env</code> อยู่ใน zip</div>
+
+<h2>10.2 Checklist ส่งมอบเครื่องมาร์กเครื่องใหม่</h2>
+<table>
+<tr><th style="width:8%">✓</th><th>รายการ</th></tr>
+<tr><td>☐</td><td>คัดลอกโฟลเดอร์ HanLaser ไปที่ที่เขียนไฟล์ได้ และ Unblock แล้ว</td></tr>
+<tr><td>☐</td><td>สร้าง <code>.env</code> กรอก FITS_* ครบ 5 ตัว (และ FITS_TEST_* ถ้าต้องใช้)</td></tr>
+<tr><td>☐</td><td>เข้า Engineer mode ตั้งรหัสผ่าน</td></tr>
+<tr><td>☐</td><td>ตั้ง product: AAA / FFF / PPP, template .hs, ไฟล์ serial .txt, รูปตำแหน่งมาร์ก</td></tr>
+<tr><td>☐</td><td>ตั้ง EN / Shift / iQR code ใน Settings</td></tr>
+<tr><td>☐</td><td>ตั้ง FITS: Model, Operation, 3 ช่อง query, Parameters แล้วเห็น "การเชื่อมต่อ" เป็น ✓</td></tr>
+<tr><td>☐</td><td>ผูก template ใน Han's กับไฟล์ .txt (หัวข้อ 6.1) และทดสอบปุ่มเปิด template</td></tr>
+<tr><td>☐</td><td>ทดสอบ Generate 3 ชิ้น → มาร์ก → Verify ในโหมด TEST ได้ PASS (TEST) และ FITS TEST รับ log</td></tr>
+<tr><td>☐</td><td>ทดสอบกล้อง/เครื่องสแกนที่ใช้งานจริง และเลือกกล้องให้ตรง USB port</td></tr>
+<tr><td>☐</td><td>กลับเป็น Operator แล้วสอนพนักงานด้วยคู่มือ Operator</td></tr>
+</table>
+
+</body>
+</html>

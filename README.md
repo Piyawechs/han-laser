@@ -183,3 +183,7 @@ python -m unittest discover -s tests -v       # เทสต์ UI จะถู�
 ค่าเริ่มต้นคือ `explorer` ปุ่ม **เปิด template** สั่ง `explorer.exe "<path template>"` ซึ่งให้ผลเหมือนกด Win+R แล้ววาง path หรือดับเบิลคลิกไฟล์ `.hs` (ใช้ environment และ working directory ของ Explorer)
 
 ถ้าเครื่องไหนต้องเปิด HLM.exe ตรง ๆ ให้เลือก "เปิด HLM.exe ตรง ๆ" ในหน้า Settings (`launch_mode: "direct"`) แล้วใส่ path ของ HLM.exe ในช่อง "โปรแกรมมาร์ก" (ถ้าเว้นว่าง จะใช้โปรแกรมที่ Windows ผูกกับ `.hs`) โดยบน Windows รุ่นที่ทดสอบ วิธีนี้ทำให้ HLM.exe ปิดตัวเองหลังเปิด จึงไม่แนะนำ
+
+## คู่มือ (PDF)
+คู่มือภาษาไทย 2 เล่มอยู่ใน `docs/manual/`: `HanLaser_Manual_Operator_TH.pdf` (พนักงานหน้าเครื่อง) และ `HanLaser_Manual_Engineer_TH.pdf` (Engineer)
+สร้างใหม่ด้วย `python docs/manual/tools/screenshots.py docs/manual/img` (ภาพหน้าจอจากข้อมูลจำลองเท่านั้น ใช้ PySide6 แบบ offscreen) แล้ว `python docs/manual/tools/build_pdf.py` (ต้องมี weasyprint) ห้ามใส่ค่า FITS จริงลงในคู่มือหรือภาพ
