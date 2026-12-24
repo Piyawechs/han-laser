@@ -28,7 +28,7 @@ class Base(unittest.TestCase):
         self.dir = Path(self.tmp.name)
         self.write_cfg({"last_product": "ceramic_box",
                         "products": {"ceramic_box": product("ceramic_box", "CB"),
-                                     "lid": product("lid", "LD")}})
+                                     "box2": product("box2", "LD")}})
         self.day1 = datetime(2026, 11, 10, 9, 0, 0)
 
     def write_cfg(self, raw):
@@ -53,7 +53,7 @@ class GenerateTest(Base):
 
     def test_products_have_separate_sequence_and_file(self):
         self.gen(2, "ceramic_box")
-        b = self.gen(2, "lid")
+        b = self.gen(2, "box2")
         self.assertEqual(b.serials, ["LD26110001", "LD26110002"])
         self.assertEqual(self.txt("ceramic_box"), "CB26110001\r\nCB26110002\r\n")
         self.assertEqual(self.gen(1, "ceramic_box").serials, ["CB26110003"])
@@ -101,30 +101,30 @@ class GenerateTest(Base):
         self.assertEqual(self.gen(1).serials, ["CB26110001"])
 
     def test_missing_txt_dir_outside_project_rejected(self):
-        self.app.products["lid"].serial_txt = str(self.dir.parent / "no_such_dir_xyz" / "s.txt")
+        self.app.products["box2"].serial_txt = str(self.dir.parent / "no_such_dir_xyz" / "s.txt")
         with self.assertRaises(ValueError) as cm:
-            self.gen(1, "lid")
+            self.gen(1, "box2")
         self.assertIn("Settings", str(cm.exception))
         with hl.open_store(self.app) as s:
             self.assertEqual(s.list_batches(), [])
 
     def test_txt_dir_inside_project_created(self):
-        self.app.products["lid"].serial_txt = "serial/deep/s.txt"
-        self.gen(1, "lid")
+        self.app.products["box2"].serial_txt = "serial/deep/s.txt"
+        self.gen(1, "box2")
         self.assertTrue((self.dir / "serial/deep/s.txt").exists())
 
     def test_preview_does_not_write(self):
-        self.assertEqual(hl.preview(self.app, "lid", 2, now=self.day1), ["LD26110001", "LD26110002"])
-        self.assertEqual(self.gen(1, "lid").serials, ["LD26110001"])
+        self.assertEqual(hl.preview(self.app, "box2", 2, now=self.day1), ["LD26110001", "LD26110002"])
+        self.assertEqual(self.gen(1, "box2").serials, ["LD26110001"])
 
     def test_history_in_db(self):
-        b = self.gen(2, "lid", lot="LOT9")
+        b = self.gen(2, "box2", lot="LOT9")
         with hl.open_store(self.app) as s:
             rows = s.list_batches()
             self.assertEqual(len(rows), 1)
             self.assertEqual((rows[0]["product"], rows[0]["lot"], rows[0]["first_serial"],
                               rows[0]["last_serial"], rows[0]["count"]),
-                             ("lid", "LOT9", "LD26110001", "LD26110002", 2))
+                             ("box2", "LOT9", "LD26110001", "LD26110002", 2))
             self.assertEqual(s.serials_of(b.id), ["LD26110001", "LD26110002"])
             self.assertEqual(len(s.list_batches(lot_like="OT9")), 1)
             self.assertEqual(len(s.list_batches(product="ceramic_box")), 0)
@@ -215,25 +215,25 @@ class ConfigTest(Base):
             self.write_cfg({"txt_encoding": "nope", "products": {"a": product("a", "A")}})
 
     def test_save_roundtrip_keeps_relative_paths(self):
-        self.app.products["lid"].part_code = "LID"
+        self.app.products["box2"].part_code = "B2B"
         self.app.save()
         raw = json.loads((self.dir / "config.json").read_text(encoding="utf-8"))
-        self.assertEqual(raw["products"]["lid"]["serial_txt"], "out/serial_lid.txt")
-        self.assertNotIn("id", raw["products"]["lid"])
+        self.assertEqual(raw["products"]["box2"]["serial_txt"], "out/serial_box2.txt")
+        self.assertNotIn("id", raw["products"]["box2"])
         again = hl.AppConfig.load(self.dir / "config.json")
-        self.assertEqual(again.products["lid"].part_code, "LID")
+        self.assertEqual(again.products["box2"].part_code, "B2B")
         self.assertEqual(again.to_dict(), self.app.to_dict())
 
     def test_example_config_is_valid(self):
         shutil.copy(ROOT / "config.example.json", self.dir / "ex.json")
         app = hl.AppConfig.load(self.dir / "ex.json")
-        self.assertEqual(set(app.products), {"ceramic_box", "lid"})
+        self.assertEqual(set(app.products), {"ceramic_box"})
         self.assertEqual(hl.preview(app, "ceramic_box", 1, now=self.day1), ["3853830D3264600001"])
 
     def test_code_fields_validated_and_default_regex(self):
         shutil.copy(ROOT / "config.example.json", self.dir / "ex.json")
         app = hl.AppConfig.load(self.dir / "ex.json")
-        self.assertEqual(hl.default_serial_regex(app), "^(?:3853830D3|385383LID)")
+        self.assertEqual(hl.default_serial_regex(app), "^(?:3853830D3)")
         for field in ("assembler_code", "fabrication_code", "part_code"):
             for bad in ("", "a b", "ก"):
                 p = app.products["ceramic_box"]
@@ -367,7 +367,7 @@ class VerifyTest(Base):
         super().setUp()
         self.store = hl.open_store(self.app)
         hl.generate(self.app, "ceramic_box", 3, "WO1", part_no="PN1", now=self.day1, store=self.store)
-        hl.generate(self.app, "lid", 2, "WO2", part_no="PN1", now=self.day1, store=self.store)
+        hl.generate(self.app, "box2", 2, "WO2", part_no="PN1", now=self.day1, store=self.store)
 
     def tearDown(self):
         self.store.close()

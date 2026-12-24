@@ -3,7 +3,7 @@
 สร้างไฟล์ serial number (.txt) ให้ **Han's Laser Marking Control Software V4.0.1**
 ใน template ตั้งค่า Serial เป็น **Obtained from files (Each Line)** แล้วโปรแกรม Han's จะอ่านทีละบรรทัด (1 บรรทัด = มาร์ก 1 ชิ้น)
 
-- มีหลาย product (ตอนนี้มี **Ceramic Box** กับ **Lid**) แต่ละตัวมีรูปแบบ serial, template `.hs`, ไฟล์ `.txt` และรูปตำแหน่งมาร์กของตัวเอง
+- รองรับหลาย product (ตอนนี้ตั้งไว้เฉพาะ **Ceramic Box** เพิ่ม product ใหม่ได้ในหน้า Settings) แต่ละตัวมีรูปแบบ serial, template `.hs`, ไฟล์ `.txt` และรูปตำแหน่งมาร์กของตัวเอง
 - ประวัติการสร้างทั้งหมดเก็บใน SQLite (`data/han_laser.db`) และกันไม่ให้ serial ซ้ำ
 - มี UI (PySide6) และ CLI ให้ใช้
 
@@ -58,7 +58,7 @@ python -m venv .venv
   - โปรแกรมจำกล้องตาม **USB port** (DevicePath ของ Windows) ไม่ใช่ลำดับ index จึงยังได้ตัวเดิมแม้ลำดับเปลี่ยน แต่**ถ้าย้ายสายไป port อื่นต้องเลือกใหม่**
   - ถ้าไม่เจอกล้องที่เลือกไว้ (ถอดออก/ย้าย port) จะขึ้นข้อความแดงในหน้า Verify และ**ไม่เปิดกล้องตัวอื่นแทน** ใน dropdown จะขึ้นเป็น "(ไม่ได้เสียบ) ..."
   - กด **รีเฟรช** หลังเสียบหรือถอดกล้อง
-- **Serial regex**: ว่างไว้ = ขึ้นต้นด้วย AAA+FFF+PPP ของ product (เช่น `^(?:3853830D3|385383LID)`) ไม่สนตัวพิมพ์เล็ก/ใหญ่
+- **Serial regex**: ว่างไว้ = ขึ้นต้นด้วย AAA+FFF+PPP ของ product (เช่น `^(?:3853830D3)`) ไม่สนตัวพิมพ์เล็ก/ใหญ่
 
 ติดตั้ง package ของกล้อง (อยู่ใน `requirements.txt` แล้ว ถ้าติดตั้งก่อนหน้านี้ให้รันอีกครั้ง):
 `.venv\Scripts\pip install -r requirements.txt`
@@ -127,7 +127,6 @@ python -m venv .venv
 | Product | รูปแบบ | ตัวอย่าง | เริ่มเลขใหม่ |
 |---|---|---|---|
 | Ceramic Box | `{aaa}{fff}{ppp}{yy}{ww}{seq:05d}` | `3853830D3265300001` | เมื่อเริ่ม P/N ใหม่ |
-| Lid (ค่าสมมติ รอยืนยัน) | `{aaa}{fff}{ppp}{yy}{ww}{seq:05d}` (PPP = `LID` สมมติ) | `385383LID265300001` | เมื่อเริ่ม P/N ใหม่ |
 
 Ceramic Box ใช้ serial 18 ตัวอักษร `AAAFFFPPPYYWWNNNNN` โดย AAA = `385` (Assembler Supplier Code), FFF = `383` (Fabrication Supplier Code) และ PPP = `0D3` (Part Number Code) แยกเป็น 3 ช่องในหน้า Settings
 วันที่ 31 ธ.ค. 2026 และ 1 ม.ค. 2027 อยู่ในสัปดาห์ ISO เดียวกัน จึงใช้ `2653` ทั้งคู่ ให้ตั้ง 2D DataMatrix ให้เข้ารหัส serial เดียวกับข้อความที่มาร์ก
@@ -142,15 +141,15 @@ Ceramic Box ใช้ serial 18 ตัวอักษร `AAAFFFPPPYYWWNNNNN` �
 ถ้าไม่สอดคล้องกัน เลขจะซ้ำ และโปรแกรมจะไม่ยอมสร้าง
 
 ## รูปตำแหน่งมาร์ก
-`images/ceramic_box.png` กับ `images/lid.png` เป็น**รูปจำลอง** (วาดด้วย `tools/make_sample_images.py`)
+`images/ceramic_box.png` เป็นรูปตำแหน่งมาร์กของ Ceramic Box (กล่องดำคือ DataMatrix และข้อความข้างกล่องคือ serial)
 ถ้าจะเปลี่ยนเป็นรูปจริง ให้ไปที่หน้า Settings → ช่อง "รูปตำแหน่งมาร์ก" → Browse แล้วกดบันทึก ไม่ต้องแก้โค้ด
 
 ## CLI
 ```
 python han_laser.py status                                  # serial ตัวถัดไปของทุก product
 python han_laser.py -p ceramic_box generate -n 100 --lot LOT001 --part-no DEMO-1
-python han_laser.py -p lid launch                           # เปิด template ของ lid
-python han_laser.py -p lid run -n 50 --lot LOT002 --part-no DEMO-2           # generate แล้ว launch
+python han_laser.py -p ceramic_box launch                   # เปิด template ของ ceramic_box
+python han_laser.py -p ceramic_box run -n 50 --lot LOT002 --part-no DEMO-2   # generate แล้ว launch
 ```
 
 ## ไฟล์ข้อมูล (`data/`, ไม่อยู่ใน git)

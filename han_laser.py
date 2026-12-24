@@ -6,8 +6,8 @@ core นี้ใช้ได้กับ Python 3.9+ ไม่ต้องต�
 
     python han_laser.py status
     python han_laser.py -p ceramic_box generate -n 100 --lot LOT001 --part-no DEMO-1
-    python han_laser.py -p lid launch
-    python han_laser.py -p lid run -n 100 --lot LOT001 --part-no DEMO-1     (generate + launch)
+    python han_laser.py -p ceramic_box launch
+    python han_laser.py -p ceramic_box run -n 100 --lot LOT001 --part-no DEMO-1     (generate + launch)
 """
 from __future__ import annotations
 

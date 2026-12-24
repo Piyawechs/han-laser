@@ -49,23 +49,6 @@
       "launch_mode": "explorer",
       "launch_args": ["{template}"],
       "image": "images/ceramic_box.png"
-    },
-    "lid": {
-      "_comment": "รหัส part_code LID เป็นค่าสมมติ รอยืนยัน",
-      "name": "Lid",
-      "assembler_code": "385",
-      "fabrication_code": "383",
-      "part_code": "LID",
-      "serial_format": "{aaa}{fff}{ppp}{yy}{ww}{seq:05d}",
-      "seq_reset": "never",
-      "seq_start": 1,
-      "seq_max": 99999,
-      "template": "C:/Users/Administrator/Desktop/Back up/lid.hs",
-      "serial_txt": "serial/serial_lid.txt",
-      "marking_exe": "",
-      "launch_mode": "explorer",
-      "launch_args": ["{template}"],
-      "image": "images/lid.png"
     }
   }
 }

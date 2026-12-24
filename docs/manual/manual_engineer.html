@@ -102,7 +102,7 @@ start_ui.bat</pre>
 <tr><td>ID</td><td>รหัสภายใน (a–z, 0–9, _) ตั้งตอนเพิ่ม product แก้ภายหลังไม่ได้</td></tr>
 <tr><td>Assembler Supplier Code (AAA)</td><td>รหัสผู้ประกอบ 3 ตัว (ตัวอย่าง <code>385</code>)</td></tr>
 <tr><td>Fabrication Supplier Code (FFF)</td><td>รหัสผู้ผลิต 3 ตัว (ตัวอย่าง <code>383</code>)</td></tr>
-<tr><td>Part Number Code (PPP)</td><td>รหัส P/N 3 ตัว (ตัวอย่าง <code>0D3</code>) Lid ตอนนี้ใช้ค่าสมมติ <code>LID</code> รอยืนยัน</td></tr>
+<tr><td>Part Number Code (PPP)</td><td>รหัส P/N 3 ตัว (ตัวอย่าง <code>0D3</code>)</td></tr>
 <tr><td>รูปแบบ serial</td><td>สูตรสร้างเลข ดูหัวข้อ 4.1</td></tr>
 <tr><td>เริ่มเลขใหม่ (seq_reset)</td><td><code>never</code> · <code>daily</code> · <code>monthly</code> ต้องสอดคล้องกับวันที่ในรูปแบบ</td></tr>
 <tr><td>เลขเริ่มต้น / สูงสุด</td><td>ค่าเริ่ม 1 และสูงสุด 99999 (Part ID 5 หลัก)</td></tr>
@@ -254,8 +254,8 @@ start_ui.bat</pre>
 <h2>8.2 CLI (สำหรับตรวจสอบ/ทดสอบ)</h2>
 <pre>python han_laser.py status
 python han_laser.py -p ceramic_box generate -n 100 --lot WO-DEMO-001 --part-no PN-DEMO-1
-python han_laser.py -p lid launch
-python han_laser.py -p lid run -n 50 --lot WO-DEMO-002 --part-no PN-DEMO-1</pre>
+python han_laser.py -p ceramic_box launch
+python han_laser.py -p ceramic_box run -n 50 --lot WO-DEMO-002 --part-no PN-DEMO-1</pre>
 <p><code>status</code> แสดง Serial ตัวถัดไปของทุก product · <code>generate</code> สร้างไฟล์ · <code>launch</code> เปิด template · <code>run</code> ทำทั้งสองอย่าง</p>
 
 <h1><span class="no">9</span>แก้ปัญหา</h1>

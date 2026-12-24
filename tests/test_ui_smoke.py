@@ -60,6 +60,9 @@ class UISmokeTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         d = Path(self.tmp.name)
         raw = json.loads((ROOT / "config.example.json").read_text(encoding="utf-8"))
+        second = json.loads(json.dumps(raw["products"]["ceramic_box"]))   # ตัวอย่างมี product เดียว: สร้างตัวที่ 2 ไว้เทสต์หลาย product
+        second.update(name="Box 2", part_code="B2B")
+        raw["products"]["box2"] = second
         for pid, p in raw["products"].items():
             p["template"] = f"{pid}.hs"
             p["serial_txt"] = f"out/serial_{pid}.txt"
@@ -159,37 +162,37 @@ class UISmokeTest(unittest.TestCase):
     def test_generate_flow(self):
         g = self.win.gen_tab
         self.assertFalse(g.gen_btn.isEnabled())          # ยังไม่กรอก lot
-        g.product.setCurrentIndex(g.product.findData("lid"))
+        g.product.setCurrentIndex(g.product.findData("box2"))
         g.lot.setCurrentText("WO-TEST-001")
         g.count.setValue(5)
         self.assertTrue(g.gen_btn.isEnabled())
-        self.assertIn("385383LID", g.range_lbl.text())
+        self.assertIn("385383B2B", g.range_lbl.text())
         g.gen_btn.click()
-        lines = (self.dir / "out/serial_lid.txt").read_text().splitlines()
+        lines = (self.dir / "out/serial_box2.txt").read_text().splitlines()
         self.assertEqual(len(lines), 5)
-        self.assertTrue(lines[0].startswith("385383LID") and lines[0].endswith("00001"))
+        self.assertTrue(lines[0].startswith("385383B2B") and lines[0].endswith("00001"))
         self.assertTrue(g.next_lbl.text().endswith("0006"))
         h = self.win.hist_tab
         self.assertEqual(h.table.rowCount(), 1)
         self.assertEqual(h.table.item(0, 2).text(), "WO-TEST-001")
         self.assertEqual(h.table.item(0, 3).text(), "PN-1")
         # จำ product ล่าสุด
-        self.assertEqual(json.loads((self.dir / "config.json").read_text())["last_product"], "lid")
+        self.assertEqual(json.loads((self.dir / "config.json").read_text())["last_product"], "box2")
 
     def test_settings_save_roundtrip(self):
         s = self.win.settings_tab
-        s.list.setCurrentRow(list(self.win.app.products).index("lid"))
+        s.list.setCurrentRow(list(self.win.app.products).index("box2"))
         s.pn_query.setText("demo_updated")
-        s.ppp.setText("LID")
-        self.assertIn("LID", s.example.text())
+        s.ppp.setText("B2B")
+        self.assertIn("B2B", s.example.text())
         s.save()
         raw = json.loads((self.dir / "config.json").read_text())
         self.assertEqual(raw["fits"]["pn_query"], "demo_updated")
-        self.assertEqual(raw["products"]["lid"]["part_code"], "LID")
-        self.assertEqual(self.win.app.products["lid"].part_code, "LID")
+        self.assertEqual(raw["products"]["box2"]["part_code"], "B2B")
+        self.assertEqual(self.win.app.products["box2"].part_code, "B2B")
         g = self.win.gen_tab
-        g.product.setCurrentIndex(g.product.findData("lid"))
-        self.assertTrue(g.next_lbl.text().startswith("385383LID"))
+        g.product.setCurrentIndex(g.product.findData("box2"))
+        self.assertTrue(g.next_lbl.text().startswith("385383B2B"))
 
     def test_settings_locked_by_default_and_unlock(self):
         import han_laser as hl
