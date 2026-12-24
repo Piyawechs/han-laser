@@ -59,8 +59,18 @@ copy /y config.example.json dist\HanLaser\config.example.json >nul || goto :fail
 copy /y .env.example dist\HanLaser\.env.example >nul || goto :fail
 
 echo.
+echo === Smoke test: HanLaser.exe --diag ===
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$o = Join-Path $env:TEMP 'hanlaser-diag.txt'; $p = Start-Process 'dist\HanLaser\HanLaser.exe' -ArgumentList '--diag' -RedirectStandardOutput $o -Wait -PassThru; Get-Content $o; if ($p.ExitCode -ne 0 -or -not (Select-String -Path $o -Pattern '^diag ok$' -Quiet)) { exit 1 }" || goto :fail
+
+echo.
+echo === Zipping ===
+if exist dist\HanLaser-1.0.0-windows.zip del /q dist\HanLaser-1.0.0-windows.zip
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Compress-Archive -Path 'dist\HanLaser' -DestinationPath 'dist\HanLaser-1.0.0-windows.zip' -Force" || goto :fail
+
+echo.
 echo Done: dist\HanLaser\HanLaser.exe
-echo Copy the whole dist\HanLaser folder to the station PC (no Python needed there),
+echo Zip : dist\HanLaser-1.0.0-windows.zip  (no .env inside, this zip contains the FITS client code: do not publish it)
+echo Copy the whole dist\HanLaser folder (or the zip) to the station PC (no Python needed there),
 echo then create .env next to HanLaser.exe.
 if /i not "%CI%"=="true" pause
 exit /b 0
