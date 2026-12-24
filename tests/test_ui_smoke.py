@@ -474,8 +474,11 @@ class UISmokeTest(unittest.TestCase):
 
     def test_camera_settings_saved(self):
         st = self.win.settings_tab
-        st.reload()                                          # ไม่มีรายชื่อกล้อง: เลือกตาม index
-        st.cam_device.setCurrentIndex(st.cam_device.findText("index 1"))
+        with mock.patch.object(type(st), "_list_devices", return_value=[]):   # ไม่ขึ้นกับกล้องจริงของเครื่อง
+            st.reload()                                      # ไม่มีรายชื่อกล้อง: เลือกตาม index
+        i = st.cam_device.findText("index 1")
+        self.assertGreaterEqual(i, 0)
+        st.cam_device.setCurrentIndex(i)
         st.cam_regex.setText(r"^CB\d+")
         st.save()
         c = self.win.app.camera
